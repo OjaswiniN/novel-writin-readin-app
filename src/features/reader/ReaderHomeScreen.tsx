@@ -29,7 +29,7 @@ export function ReaderHomeScreen() {
   const titleTranslate = useRef(new Animated.Value(8)).current;
   useEffect(() => { Animated.parallel([Animated.timing(titleOpacity, { toValue: 1, duration: 600, useNativeDriver: true }), Animated.spring(titleTranslate, { toValue: 0, friction: 8, useNativeDriver: true })]).start(); }, [titleOpacity, titleTranslate]);
   return <Screen>
-    <View style={styles.topLine}><Text style={styles.brand}>wrivo</Text><View style={styles.headerActions}><Pressable style={styles.writerToggle} onPress={() => {}}><Text style={styles.writerText}>WRITER</Text><View style={styles.toggleDot} /></Pressable><Text style={styles.headerIcon}>♧</Text><Text style={styles.headerIcon}>□</Text></View></View>
+    <View style={styles.topLine}><Text style={styles.brand}>wrivo</Text><View style={styles.headerActions}><Pressable style={styles.writerToggle} onPress={() => {}}><Text style={styles.writerText}>WRITER</Text><View style={styles.toggleDot} /></Pressable><Text style={styles.headerIcon}>□</Text></View></View>
     <View style={styles.search}><Text style={styles.searchIcon}>⌕</Text><Text style={styles.searchText}>Search stories, authors, tags</Text></View>
     <Animated.View style={{ opacity: titleOpacity, transform: [{ translateY: titleTranslate }] }}><Text style={styles.eyebrow}>A LITTLE SOMETHING TO READ</Text><Text style={styles.title}>Stories for your{`\n`}current mood.</Text></Animated.View>
     <Text style={styles.intro}>Discover new voices, revisit old favourites, and make your reading space your own.</Text>
