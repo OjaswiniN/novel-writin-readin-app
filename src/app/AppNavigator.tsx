@@ -1,5 +1,6 @@
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useApp } from './AppProvider';
 import { ReaderHomeScreen } from '../features/reader/ReaderHomeScreen';
@@ -18,7 +19,8 @@ function ModeSwitcher() {
   return <Pressable onPress={() => void setActiveMode(next)} style={styles.switcher} accessibilityRole="button" accessibilityLabel={`Switch to ${next.toLowerCase()} mode`}><Text style={styles.switcherText}>{next === 'READER' ? 'Reader' : 'Writer'} mode</Text></Pressable>;
 }
 
-function ReaderNavigator() { return <ReaderTabs.Navigator screenOptions={{ headerShown: false, tabBarActiveTintColor: colors.ink, tabBarInactiveTintColor: colors.muted, tabBarLabelStyle: { fontSize: 11 } }}><ReaderTabs.Screen name="Home" component={ReaderHomeScreen} /><ReaderTabs.Screen name="Browse" component={PlaceholderScreen} /><ReaderTabs.Screen name="Library" component={LibraryScreen} /><ReaderTabs.Screen name="Notifications" component={PlaceholderScreen} /><ReaderTabs.Screen name="Profile" component={PlaceholderScreen} /></ReaderTabs.Navigator>; }
+function tabIcon(name: keyof typeof Ionicons.glyphMap) { return ({ color, size }: { color: string; size: number }) => <Ionicons name={name} size={size} color={color} />; }
+function ReaderNavigator() { return <ReaderTabs.Navigator screenOptions={{ headerShown: false, tabBarActiveTintColor: colors.ink, tabBarInactiveTintColor: colors.muted, tabBarLabelStyle: { fontSize: 11 } }}><ReaderTabs.Screen name="Home" component={ReaderHomeScreen} options={{ tabBarIcon: tabIcon('home-outline') }} /><ReaderTabs.Screen name="Explore" component={PlaceholderScreen} options={{ tabBarIcon: tabIcon('compass-outline') }} /><ReaderTabs.Screen name="Library" component={LibraryScreen} options={{ tabBarIcon: tabIcon('library-outline') }} /><ReaderTabs.Screen name="Notification Feed" component={PlaceholderScreen} options={{ tabBarIcon: tabIcon('notifications-outline') }} /><ReaderTabs.Screen name="Profile" component={PlaceholderScreen} options={{ tabBarIcon: tabIcon('person-outline') }} /></ReaderTabs.Navigator>; }
 function WriterNavigator() { return <WriterTabs.Navigator screenOptions={{ headerShown: false, tabBarActiveTintColor: colors.accent }}><WriterTabs.Screen name="Workspace" component={WriterHomeScreen} /><WriterTabs.Screen name="Drafts" component={PlaceholderScreen} /><WriterTabs.Screen name="Profile" component={PlaceholderScreen} /></WriterTabs.Navigator>; }
 function PlaceholderScreen() { return <View style={styles.placeholder}><Text style={styles.placeholderTitle}>Coming next</Text><Text style={styles.placeholderBody}>This space is reserved for the next feature slice.</Text></View>; }
 
