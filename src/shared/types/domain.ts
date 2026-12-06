@@ -6,6 +6,8 @@ export type Book = {
   author: string;
   description: string;
   category: string;
+  tags: string[];
+  saved?: boolean;
   progress?: number;
 };
 
