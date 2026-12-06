@@ -1,6 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
 import type { Book } from '../types/domain';
-import { colors, platformFont, spacing, typography } from './theme';
+import { colors, displayFont, platformFont, spacing, typography } from './theme';
 
 export function BookCard({ book }: { book: Book }) {
   return (
@@ -21,7 +21,7 @@ const styles = StyleSheet.create({
   cover: { width: 64, height: 88, borderRadius: 10, backgroundColor: colors.accentSoft, alignItems: 'center', justifyContent: 'center', marginRight: spacing.md },
   coverText: { fontFamily: platformFont, color: colors.accent, fontSize: 28, fontWeight: '700' },
   details: { flex: 1, justifyContent: 'center' },
-  title: { ...typography.heading, fontFamily: platformFont, color: colors.ink },
+  title: { ...typography.heading, fontFamily: displayFont, color: colors.ink },
   author: { ...typography.body, fontFamily: platformFont, color: colors.muted, marginTop: 2 },
   category: { ...typography.caption, fontFamily: platformFont, color: colors.accent, marginTop: spacing.sm },
   progressTrack: { height: 5, borderRadius: 5, backgroundColor: colors.border, marginTop: spacing.sm, overflow: 'hidden' },
