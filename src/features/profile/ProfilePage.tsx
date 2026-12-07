@@ -1,0 +1,292 @@
+import { Ionicons } from '@expo/vector-icons';
+import { useState } from 'react';
+import { Image, Linking, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { spacing, typography } from '../../shared/design/theme';
+import type { Book, ReaderProfile } from '../../shared/types/domain';
+import { StoryRow } from '../reader/ReaderStoryPreview';
+import { ReaderAvatar } from './ReaderAvatar';
+import { createThemedStyles, useAppTheme } from '../../shared/design/AppTheme';
+import { ProfileLinkIcon } from './ProfileLinkIcon';
+import { describeProfileLink, platformLabels } from './profileLinks';
+
+const defaultCover = require('../reader/assets/reading-room.jpg');
+const profileSections = ['About', 'Public library'] as const;
+type ProfileIdentity = Pick<ReaderProfile, 'name' | 'username' | 'bio' | 'links' | 'photoUrl' | 'coverUrl'>;
+type PublicStory = Pick<Book, 'id' | 'title' | 'author' | 'description' | 'category' | 'tags'>;
+type ProfileControls = {
+  mode: 'owner';
+  onSettings: () => void;
+  onEditProfile: () => void;
+  onEditBio: () => void;
+  onManageLibrary: () => void;
+} | {
+  mode: 'visitor';
+  heading: string;
+  backLabel: string;
+  onBack: () => void;
+  onOptions?: () => void;
+  followLabel?: string;
+  onFollow?: () => void;
+  onMessage?: () => void;
+};
+
+export function ProfilePage({ profile, publicBooks, controls, followerCount, followingCount, followError, onOpenBook, onOpenConnections }: {
+  profile: ProfileIdentity;
+  publicBooks: PublicStory[];
+  controls: ProfileControls;
+  followerCount: number;
+  followingCount: number;
+  followError: boolean;
+  onOpenBook: (bookId: string) => void;
+  onOpenConnections: (list: 'followers' | 'following') => void;
+}) {
+  const styles = useStyles();
+  const { palette } = useAppTheme();
+  const { width } = useWindowDimensions();
+  const wide = width >= 850;
+  const owner = controls.mode === 'owner';
+  const [section, setSection] = useState<(typeof profileSections)[number]>('About');
+  const [linkError, setLinkError] = useState(false);
+
+  async function openProfileLink(link: string) {
+    setLinkError(false);
+    try {
+      await Linking.openURL(link);
+    } catch {
+      setLinkError(true);
+    }
+  }
+
+  return (
+    <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
+      <ScrollView contentContainerStyle={[styles.scrollContent, wide && styles.wideContent]} keyboardShouldPersistTaps="handled">
+        <View style={styles.page}>
+          <View style={[styles.identity, wide && styles.wideIdentity]}>
+            <View style={[styles.cover, wide && styles.wideCover]}>
+              <ProfileCover key={profile.coverUrl} coverUrl={profile.coverUrl} />
+              <View style={styles.toolbar}>
+                {owner ? (
+                  <>
+                    <Text accessibilityRole="header" style={styles.coverTitle}>My profile</Text>
+                    <ProfileButton label="Settings" icon="settings-outline" onPress={controls.onSettings} />
+                  </>
+                ) : (
+                  <>
+                    <ProfileButton label={controls.backLabel} icon="arrow-back" onPress={controls.onBack} />
+                    <Text accessibilityRole="header" style={styles.coverTitle}>{controls.heading}</Text>
+                    {controls.onOptions && (
+                      <Pressable accessibilityRole="button" accessibilityLabel="More profile options" onPress={controls.onOptions} style={styles.moreButton}>
+                        <Ionicons name="ellipsis-horizontal" size={22} color={palette.green} />
+                      </Pressable>
+                    )}
+                  </>
+                )}
+              </View>
+            </View>
+            <View style={styles.identityContent}>
+              <View style={styles.avatarFrame}>
+                <ReaderAvatar key={profile.photoUrl} photoUrl={profile.photoUrl} size={88} />
+              </View>
+              <Text accessibilityRole="header" style={styles.name}>{profile.name || 'Reader'}</Text>
+              {profile.username ? (
+                <Text style={styles.handle}>@{profile.username}</Text>
+              ) : owner && (
+                <Pressable accessibilityRole="button" onPress={controls.onEditProfile} style={[styles.textAction, styles.usernameAction]}>
+                  <Text style={styles.controlText}>Add a username</Text>
+                </Pressable>
+              )}
+
+              <View style={styles.connections}>
+                <ConnectionButton label="Followers" count={followerCount} onOpen={() => onOpenConnections('followers')} />
+                <View style={styles.connectionDivider} />
+                <ConnectionButton label="Following" count={followingCount} onOpen={() => onOpenConnections('following')} />
+              </View>
+              {!owner && (
+                <View style={styles.buttonRow}>
+                  <ProfileButton label={controls.followLabel ?? 'Follow'} icon="person-add-outline" onPress={controls.onFollow} primary />
+                  <ProfileButton label="Message" icon="chatbubble-outline" onPress={controls.onMessage} />
+                </View>
+              )}
+              {followError && <Text accessibilityRole="alert" style={styles.body}>Couldn’t update who you follow. Try again.</Text>}
+              {profile.links.length > 0 && (
+                <View style={styles.links}>
+                  {profile.links.map((link) => {
+                    const { platform, label } = describeProfileLink(link);
+                    return (
+                      <Pressable key={link} accessibilityRole="link" accessibilityLabel={`${platformLabels[platform]} ${label}`}
+                        onPress={() => void openProfileLink(link)} style={styles.link}>
+                        <ProfileLinkIcon platform={platform} />
+                        <Text numberOfLines={1} style={[styles.controlText, styles.linkLabel]}>{label}</Text>
+                      </Pressable>
+                    );
+                  })}
+                  {linkError && <Text accessibilityRole="alert" style={styles.body}>Couldn’t open that link.</Text>}
+                </View>
+              )}
+            </View>
+          </View>
+
+          <View style={styles.content}>
+            <View accessibilityRole="tablist" accessibilityLabel="Profile sections" style={styles.tabs}>
+              {profileSections.map((item) => (
+                <Pressable
+                  key={item}
+                  accessibilityRole="tab"
+                  aria-selected={item === section}
+                  onPress={() => setSection(item)}
+                  style={({ pressed }) => [styles.tab, item === section && styles.activeTab, pressed && styles.pressed]}
+                >
+                  <Text style={[styles.tabLabel, item === section && styles.activeTabLabel]}>{item}</Text>
+                </Pressable>
+              ))}
+            </View>
+
+            {section === 'About' ? (
+              <View style={styles.section}>
+                {owner ? (
+                  <Pressable accessibilityRole="button" accessibilityLabel={profile.bio || 'Add a bio'}
+                    accessibilityHint="Opens the bio editor" onPress={controls.onEditBio}
+                    style={({ pressed }) => [styles.bioAction, pressed && styles.pressed]}>
+                    <Text style={profile.bio ? styles.body : styles.controlText}>{profile.bio || 'Add a bio'}</Text>
+                  </Pressable>
+                ) : <Text style={styles.body}>{profile.bio || 'No bio yet.'}</Text>}
+              </View>
+            ) : (
+              <View style={styles.section}>
+                {owner && (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Manage public library"
+                    onPress={controls.onManageLibrary}
+                    style={({ pressed }) => [styles.textAction, styles.manage, pressed && styles.pressed]}
+                  >
+                    <Text style={styles.controlText}>Manage</Text>
+                    <Ionicons name="chevron-forward" color={palette.green} size={15} />
+                  </Pressable>
+                )}
+                {publicBooks.length > 0 ? publicBooks.map((book) => (
+                  <StoryRow key={book.id} book={book} onOpen={() => onOpenBook(book.id)} />
+                )) : (
+                  <View style={styles.libraryEmpty}>
+                    <View style={styles.libraryIcon}><Ionicons name="library-outline" size={21} color={palette.green} /></View>
+                    <Text style={[styles.body, styles.libraryEmptyText]}>
+                      {owner ? 'No books in your public library yet.' : 'No public books to show yet.'}
+                    </Text>
+                  </View>
+                )}
+              </View>
+            )}
+          </View>
+        </View>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+function ProfileCover({ coverUrl }: { coverUrl: string }) {
+  const styles = useStyles();
+  const [failed, setFailed] = useState(false);
+
+  return (
+    <View style={StyleSheet.absoluteFill}>
+      <Image accessible={false} source={defaultCover} style={styles.coverImage} resizeMode="cover" />
+      {!!coverUrl && !failed && (
+        <Image accessible={false} source={{ uri: coverUrl }} style={styles.coverImage} resizeMode="cover" onError={() => setFailed(true)} />
+      )}
+    </View>
+  );
+}
+
+function ProfileButton({ label, icon, onPress, primary = false }: {
+  label: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  onPress?: () => void;
+  primary?: boolean;
+}) {
+  const styles = useStyles();
+  const { palette } = useAppTheme();
+  const color = primary ? palette.cream : palette.green;
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      disabled={!onPress}
+      onPress={onPress}
+      style={({ pressed }) => [styles.button, primary && styles.primaryButton, (pressed || !onPress) && styles.pressed]}
+    >
+      <Ionicons name={icon} color={color} size={18} />
+      <Text style={[styles.controlText, { color }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function ConnectionButton({ label, count, onOpen }: { label: string; count: number; onOpen: () => void }) {
+  const styles = useStyles();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${count} ${label.toLowerCase()}`}
+      onPress={onOpen}
+      style={({ pressed }) => [styles.connection, pressed && styles.pressed]}
+    >
+      <Text style={styles.count}>{count}</Text>
+      <Text style={styles.controlText}>{label}</Text>
+    </Pressable>
+  );
+}
+
+const useStyles = createThemedStyles(({ palette }) => ({
+  screen: { flex: 1, backgroundColor: palette.paper },
+  scrollContent: { paddingBottom: spacing.xxl },
+  wideContent: { paddingHorizontal: 48, paddingTop: spacing.lg },
+  page: { width: '100%', maxWidth: 1104, alignSelf: 'center' },
+  toolbar: {
+    flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm,
+    paddingHorizontal: spacing.md, paddingVertical: spacing.sm, backgroundColor: '#142820BB',
+  },
+  coverTitle: { ...typography.heading, color: palette.cream },
+  button: {
+    minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm, paddingHorizontal: 13,
+    borderWidth: 1, borderColor: palette.line, borderRadius: 24, backgroundColor: palette.panel,
+  },
+  primaryButton: { minWidth: 104, borderColor: palette.green, backgroundColor: palette.greenFill },
+  moreButton: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.panel },
+  controlText: { ...typography.caption, color: palette.green },
+  pressed: { opacity: 0.72 },
+  identity: { backgroundColor: palette.panel, borderBottomWidth: 1, borderColor: palette.line, overflow: 'hidden' },
+  wideIdentity: { borderWidth: 1, borderRadius: 18 },
+  cover: { height: 188, overflow: 'hidden', backgroundColor: palette.forestFill },
+  wideCover: { height: 238 },
+  coverImage: { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' },
+  identityContent: { alignItems: 'center', paddingHorizontal: spacing.lg, paddingBottom: spacing.lg },
+  avatarFrame: { marginTop: -48, padding: 4, borderRadius: 48, backgroundColor: palette.panel, marginBottom: spacing.sm },
+  name: { ...typography.display, color: palette.forest, textAlign: 'center' },
+  handle: { ...typography.body, color: palette.muted, marginTop: spacing.xs, textAlign: 'center' },
+  textAction: { minHeight: 44, alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  usernameAction: { alignSelf: 'center' },
+  buttonRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: spacing.sm, marginTop: spacing.sm },
+  connections: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: spacing.sm, marginTop: spacing.sm },
+  connectionDivider: { width: 1, height: 18, backgroundColor: palette.line },
+  connection: {
+    minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10,
+  },
+  count: { ...typography.heading, color: palette.forest },
+  content: { paddingHorizontal: spacing.md },
+  tabs: { flexDirection: 'row', gap: spacing.sm, borderBottomWidth: 1, borderBottomColor: palette.line },
+  tab: { minHeight: 52, justifyContent: 'center', paddingHorizontal: spacing.md, borderBottomWidth: 3, borderBottomColor: 'transparent' },
+  activeTab: { borderBottomColor: palette.goldLine },
+  tabLabel: { ...typography.caption, color: palette.muted },
+  activeTabLabel: { color: palette.forest, fontFamily: 'Manrope_700Bold' },
+  section: { paddingVertical: spacing.md, gap: spacing.sm },
+  manage: { alignSelf: 'flex-end' },
+  body: { ...typography.body, color: palette.muted, fontSize: 14, lineHeight: 21 },
+  bioAction: { minHeight: 44, justifyContent: 'center' },
+  links: { gap: spacing.xs, marginTop: spacing.sm },
+  link: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44 },
+  linkLabel: { flexShrink: 1 },
+  libraryEmpty: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 60, borderRadius: 12, padding: spacing.sm, backgroundColor: palette.paper },
+  libraryIcon: { width: 38, height: 38, borderRadius: 12, backgroundColor: palette.sage, alignItems: 'center', justifyContent: 'center' },
+  libraryEmptyText: { flex: 1 },
+}));

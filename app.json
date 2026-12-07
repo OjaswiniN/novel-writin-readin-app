@@ -10,7 +10,15 @@
       "**/*"
     ],
     "plugins": [
-      "expo-status-bar"
+      "expo-status-bar",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow Wrivo to select your profile or background image.",
+          "cameraPermission": "Allow Wrivo to take your profile or background photo.",
+          "microphonePermission": false
+        }
+      ]
     ]
   }
 }

@@ -1,28 +1,114 @@
 import { Ionicons } from '@expo/vector-icons';
+import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
+import { useNavigation } from '@react-navigation/native';
 import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import type { ReaderTabParamList } from '../../app/AppNavigator';
 import { useApp } from '../../app/AppProvider';
-import { Screen } from '../../shared/design/Screen';
-import { colors, displayFont, platformFont, spacing, typography } from '../../shared/design/theme';
-
-type ExploreBook = { title: string; author: string; genre: string; tone: string; premium?: boolean; tags?: string[] };
-const demoBooks: ExploreBook[] = [
-  { title: 'A Season for Love', author: 'Vivienne Hart', genre: 'Romance', tone: '#9C745C', premium: true, tags: ['slow-burn', 'age-gap'] },
-  { title: 'The Crimson Tower', author: 'Lionel Drake', genre: 'Fantasy', tone: '#344259', tags: ['found-family', 'magic'] },
-  { title: 'The Silent Harbor', author: 'Rowan Mills', genre: 'Fiction', tone: '#536A6A', tags: ['mystery', 'small-town'] },
-  { title: 'Letters After Rain', author: 'Asha Menon', genre: 'Romance', tone: '#A28B6A', premium: true, tags: ['dark-romance', 'second-chance'] },
-];
-const baseFilters = ['All', 'New', 'Premium'];
-const label = (tag: string) => tag.split('-').map((word) => word ? word.charAt(0).toUpperCase() + word.slice(1) : '').join(' ');
+import { spacing, typography } from '../../shared/design/theme';
+import { getPopularTags, getPublishedBooks, prioritizeStories, searchStories } from './readerCatalog';
+import { ReaderSearchField } from './ReaderSearchField';
+import { StoryDetails, StoryRow } from './ReaderStoryPreview';
+import { createThemedStyles, useAppTheme } from '../../shared/design/AppTheme';
 
 export function ExploreScreen() {
-  const { books: savedBooks } = useApp(); const [query, setQuery] = useState(''); const [filter, setFilter] = useState('All');
-  const writerBooks: ExploreBook[] = savedBooks.map((book) => ({ title: book.title, author: book.author, genre: book.category, tone: '#536A6A', tags: book.tags }));
-  const allBooks = [...demoBooks, ...writerBooks];
-  const tags = Array.from(new Set(allBooks.flatMap((book) => book.tags ?? []))).sort();
-  const filters = [...baseFilters, ...tags];
-  const results = useMemo(() => allBooks.filter((book) => { const text = `${book.title} ${book.author} ${book.genre} ${(book.tags ?? []).join(' ')}`.toLowerCase(); const matchesQuery = text.includes(query.toLowerCase()); const matchesFilter = filter === 'All' || (filter === 'Premium' ? book.premium : filter === 'New' ? writerBooks.some((item) => item.title === book.title) : book.tags?.includes(filter) || book.genre.toLowerCase() === filter.toLowerCase()); return matchesQuery && matchesFilter; }), [allBooks, filter, query, writerBooks]);
-  return <Screen><Text style={styles.title}>Explore</Text><Text style={styles.intro}>Find your next story.</Text><View style={styles.search}><Ionicons name="search-outline" size={20} color={colors.muted} /><TextInput value={query} onChangeText={setQuery} placeholder="Search books, authors, tags..." placeholderTextColor={colors.muted} style={styles.input} autoCorrect={false} /></View><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>{filters.map((item) => <Pressable key={item} onPress={() => setFilter(item)} style={[styles.filter, filter === item && styles.activeFilter]}><Text style={[styles.filterText, filter === item && styles.activeFilterText]}>{item === 'All' || item === 'New' || item === 'Premium' ? item : label(item)}</Text></Pressable>)}</ScrollView><Text style={styles.resultLabel}>{query || filter !== 'All' ? `${results.length} results` : 'Recommended for you'}</Text>{results.length ? <View style={styles.grid}>{results.map((book, index) => <View key={`${book.title}-${index}`} style={styles.card}><View style={[styles.cover, { backgroundColor: book.tone }]}><Text style={styles.genre}>{book.genre.toUpperCase()}</Text>{book.premium && <Text style={styles.premium}>PREMIUM</Text>}<Text style={styles.coverTitle}>{book.title}</Text><Text style={styles.author}>{book.author}</Text></View><Text style={styles.bookTitle}>{book.title}</Text><Text style={styles.bookAuthor}>by {book.author}</Text></View>)}</View> : <View style={styles.empty}><Ionicons name="search-outline" size={28} color={colors.accent} /><Text style={styles.emptyTitle}>No books found</Text><Text style={styles.emptyBody}>Try another title, author, tag, or genre.</Text></View>}</Screen>;
+  const styles = useStyles();
+  const { books, readerSettings } = useApp();
+  const navigation = useNavigation<BottomTabNavigationProp<ReaderTabParamList, 'Explore'>>();
+  const [query, setQuery] = useState('');
+  const [selectedBookId, setSelectedBookId] = useState<string | null>(null);
+  const published = useMemo(() => getPublishedBooks(books), [books]);
+  const tags = useMemo(() => getPopularTags(published), [published]);
+  const search = query.trim();
+  const results = search ? prioritizeStories(searchStories(published, search), readerSettings) : [];
+  const selectedBook = published.find((book) => book.id === selectedBookId);
+
+  return (
+    <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scrollContent}>
+        <View style={styles.content}>
+          <Text accessibilityRole="header" style={styles.title}>Explore</Text>
+          <ReaderSearchField value={query} onChangeText={setQuery} />
+          {search ? (
+            <View style={styles.section}>
+              <View style={styles.resultsHeader}>
+                <Text accessibilityRole="header" style={styles.sectionTitle}>Search results</Text>
+                {published.length > 0 && (
+                  <Text accessibilityLiveRegion="polite" style={styles.resultCount}>
+                    {results.length} {results.length === 1 ? 'story' : 'stories'}
+                  </Text>
+                )}
+              </View>
+              {results.length > 0 ? (
+                <View style={styles.results}>
+                  {results.map((book) => (
+                    <StoryRow key={book.id} book={book} onOpen={() => setSelectedBookId(book.id)} />
+                  ))}
+                </View>
+              ) : <ExploreNotice icon="search-outline" text={published.length ? 'No matching stories' : 'No published stories yet'} />}
+            </View>
+          ) : (
+            <View style={styles.section}>
+              <Text accessibilityRole="header" style={styles.sectionTitle}>Popular tags</Text>
+              {tags.length > 0 ? (
+                <View style={styles.tags}>
+                  {tags.map((tag) => (
+                    <Pressable
+                      key={tag}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Browse stories tagged ${tag}`}
+                      onPress={() => navigation.navigate('Home', { tag })}
+                      style={({ pressed }) => [styles.tag, pressed && styles.pressed]}
+                    >
+                      <Text style={styles.tagLabel}>#{tag}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              ) : <ExploreNotice icon="pricetags-outline" text="Tags will appear as stories are published." />}
+            </View>
+          )}
+        </View>
+      </ScrollView>
+      {selectedBook && <StoryDetails book={selectedBook} onClose={() => setSelectedBookId(null)} />}
+    </SafeAreaView>
+  );
 }
 
-const styles = StyleSheet.create({ title: { ...typography.title, fontFamily: displayFont, color: colors.ink }, intro: { fontFamily: platformFont, color: colors.muted, marginTop: spacing.sm, marginBottom: spacing.lg }, search: { height: 50, borderRadius: 25, backgroundColor: '#F0F0F0', flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.md, gap: spacing.sm }, input: { flex: 1, fontFamily: platformFont, color: colors.ink, fontSize: 14 }, filters: { gap: spacing.sm, paddingVertical: spacing.lg }, filter: { borderWidth: 1, borderColor: colors.border, borderRadius: 18, paddingHorizontal: spacing.md, paddingVertical: spacing.sm }, activeFilter: { backgroundColor: colors.accent, borderColor: colors.accent }, filterText: { fontFamily: platformFont, color: colors.ink, fontSize: 12 }, activeFilterText: { color: colors.white, fontWeight: '700' }, resultLabel: { fontFamily: platformFont, color: colors.muted, fontSize: 12, marginBottom: spacing.sm }, grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md }, card: { width: '47%' }, cover: { height: 170, borderRadius: 12, padding: spacing.sm, justifyContent: 'flex-end' }, genre: { position: 'absolute', top: spacing.sm, left: spacing.sm, fontFamily: platformFont, color: '#E8D9BB', fontSize: 9 }, premium: { position: 'absolute', top: spacing.sm, right: spacing.sm, fontFamily: platformFont, color: '#F4D58D', fontSize: 8 }, coverTitle: { fontFamily: displayFont, color: colors.white, fontSize: 20, lineHeight: 22 }, author: { fontFamily: platformFont, color: '#E8D9BB', fontSize: 10 }, bookTitle: { fontFamily: displayFont, color: colors.ink, fontSize: 15, marginTop: spacing.sm }, bookAuthor: { fontFamily: platformFont, color: colors.muted, fontSize: 11 }, empty: { alignItems: 'center', marginTop: spacing.xxl }, emptyTitle: { fontFamily: displayFont, color: colors.ink, fontSize: 20, marginTop: spacing.sm }, emptyBody: { fontFamily: platformFont, color: colors.muted, marginTop: 5 } });
+function ExploreNotice({ icon, text }: { icon: 'search-outline' | 'pricetags-outline'; text: string }) {
+  const styles = useStyles();
+  const { colors } = useAppTheme();
+  return (
+    <View style={styles.empty}>
+      <View style={styles.icon}>
+        <Ionicons name={icon} size={21} color={colors.accent} />
+      </View>
+      <Text accessibilityLiveRegion="polite" style={styles.emptyLabel}>{text}</Text>
+    </View>
+  );
+}
+
+const useStyles = createThemedStyles(({ colors }) => ({
+  screen: { flex: 1, backgroundColor: colors.background },
+  scrollContent: { padding: spacing.lg, paddingBottom: spacing.xxl },
+  content: { width: '100%', maxWidth: 1104, alignSelf: 'center', gap: spacing.lg },
+  title: { ...typography.display, color: colors.ink },
+  section: { gap: spacing.md },
+  sectionTitle: { ...typography.title, color: colors.ink },
+  resultsHeader: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
+  resultCount: { ...typography.caption, color: colors.muted },
+  results: { gap: spacing.sm },
+  tags: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  tag: {
+    minHeight: 44, maxWidth: '100%', justifyContent: 'center', paddingHorizontal: 14, paddingVertical: spacing.sm,
+    borderRadius: 24, backgroundColor: colors.accentSoft,
+  },
+  tagLabel: { ...typography.caption, color: colors.ink },
+  pressed: { opacity: 0.72 },
+  empty: {
+    minHeight: 68, flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10,
+    borderWidth: 1, borderColor: colors.border, borderRadius: 14, backgroundColor: colors.surface,
+  },
+  icon: { width: 42, height: 42, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.accentSoft },
+  emptyLabel: { ...typography.body, flex: 1, fontSize: 14, lineHeight: 20, color: colors.ink },
+}));
