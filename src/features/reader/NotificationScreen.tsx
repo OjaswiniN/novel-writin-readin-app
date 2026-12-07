@@ -1,11 +1,37 @@
-// @ts-nocheck
 import { Ionicons } from '@expo/vector-icons';
-import { useNavigation } from '@react-navigation/native';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
+import { useApp } from '../../app/AppProvider';
+import { createThemedStyles, useAppTheme } from '../../shared/design/AppTheme';
 import { Screen } from '../../shared/design/Screen';
-import { colors, displayFont, platformFont, spacing, typography } from '../../shared/design/theme';
+import { spacing, typography } from '../../shared/design/theme';
 
-const groups = [{ title: 'Today', items: [{ icon: 'book-outline' as const, text: 'Letters After Rain has a new chapter.', time: '10 min ago', unread: true, target: { bookTitle: 'Letters After Rain', chapterTitle: 'Chapter 8 · After the Rain', kind: 'chapter' } }, { icon: 'chatbubble-outline' as const, text: 'Elara West replied to your comment.', time: '1 hour ago', unread: true, target: { bookTitle: 'The Inheritance Clause', chapterTitle: 'Discussion thread', kind: 'discussion' } }] }, { title: 'Yesterday', items: [{ icon: 'sparkles-outline' as const, text: 'A new premium story matches your interests.', time: 'Yesterday', target: { bookTitle: 'A Season for Love', chapterTitle: 'Premium announcement', kind: 'announcement' } }, { icon: 'heart-outline' as const, text: 'Your comment received an award.', time: 'Yesterday', target: { bookTitle: 'The Crimson Tower', chapterTitle: 'Comment and awards', kind: 'discussion' } }] }];
+export function NotificationScreen() {
+  const { readerSettings } = useApp();
+  const { colors } = useAppTheme();
+  const styles = useStyles();
+  const enabled = readerSettings.inAppNotifications;
 
-export function NotificationScreen() { const navigation = useNavigation<any>(); return <Screen><View style={styles.header}><View><Text style={styles.title}>Notifications</Text><Text style={styles.intro}>Updates from your reading world.</Text></View><Text style={styles.mark}>Mark all read</Text></View>{groups.map((group) => <View key={group.title}><Text style={styles.groupTitle}>{group.title}</Text>{group.items.map((item) => <Pressable key={item.text} onPress={() => navigation.navigate('Book reader', item.target)} style={[styles.card, item.unread && styles.unreadCard]}><View style={styles.icon}><Ionicons name={item.icon} size={20} color={colors.accent} /></View><View style={styles.copy}><Text style={styles.message}>{item.text}</Text><Text style={styles.time}>{item.time}</Text></View>{item.unread && <View style={styles.dot} />}</Pressable>)}</View>)}</Screen>; }
-const styles = StyleSheet.create({ header: { flexDirection: 'row', justifyContent: 'space-between' }, title: { ...typography.title, fontFamily: displayFont, color: colors.ink }, intro: { fontFamily: platformFont, color: colors.muted, marginTop: spacing.sm, marginBottom: spacing.lg }, mark: { fontFamily: platformFont, color: colors.accent, fontSize: 11, marginTop: spacing.sm }, groupTitle: { fontFamily: platformFont, color: colors.muted, fontWeight: '700', fontSize: 12, marginTop: spacing.md, marginBottom: spacing.sm }, card: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.md, borderWidth: 1, borderColor: colors.border, borderRadius: 14, marginBottom: spacing.sm, backgroundColor: colors.surface }, unreadCard: { backgroundColor: '#FBF7F0', borderColor: '#E6D7C0' }, icon: { width: 38, height: 38, borderRadius: 19, backgroundColor: '#B58C4322', alignItems: 'center', justifyContent: 'center' }, copy: { flex: 1 }, message: { fontFamily: platformFont, color: colors.ink, fontSize: 13, lineHeight: 18 }, time: { fontFamily: platformFont, color: colors.muted, fontSize: 10, marginTop: 4 }, dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.accent } });
+  return (
+    <Screen>
+      <Text accessibilityRole="header" style={styles.title}>Notifications</Text>
+      <View style={styles.empty}>
+        <View style={styles.icon}>
+          <Ionicons name={enabled ? 'notifications-outline' : 'notifications-off-outline'} size={22} color={colors.accent} />
+        </View>
+        <Text style={styles.message}>{enabled ? 'No notifications yet' : 'In-app notifications are off'}</Text>
+        {!enabled && <Text style={styles.detail}>Turn them on in Profile → Settings → Notifications.</Text>}
+      </View>
+    </Screen>
+  );
+}
+
+const useStyles = createThemedStyles(({ colors }) => ({
+  title: { ...typography.display, color: colors.ink, marginBottom: spacing.lg },
+  empty: {
+    minHeight: 140, alignItems: 'center', justifyContent: 'center', gap: spacing.sm, padding: spacing.lg,
+    backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 16,
+  },
+  icon: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.accentSoft },
+  message: { ...typography.heading, color: colors.ink, textAlign: 'center' },
+  detail: { ...typography.body, color: colors.muted, textAlign: 'center' },
+}));

@@ -1,22 +1,334 @@
-// @ts-nocheck
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useApp } from '../../app/AppProvider';
 import { BookCard } from '../../shared/design/BookCard';
-import { Screen } from '../../shared/design/Screen';
-import { colors, platformFont, spacing, typography } from '../../shared/design/theme';
+import { platformFont, spacing, typography } from '../../shared/design/theme';
+import { LibraryBookActions } from './LibraryBookActions';
+import { librarySortOptions, sortLibraryBooks, type LibrarySort } from './librarySort';
+import { ReaderSearchField } from './ReaderSearchField';
+import { createThemedStyles, useAppTheme } from '../../shared/design/AppTheme';
 
-type Tab = 'Books' | 'Lists' | 'Vocabulary' | 'Quotes';
-const VOCAB_KEY = '@wrivo/vocabulary'; const QUOTES_KEY = '@wrivo/quotes'; const LISTS_KEY = '@wrivo/reading-lists';
+const tabs = ['Books', 'Lists', 'Vocabulary', 'Quotes'] as const;
+type Tab = (typeof tabs)[number];
+type NoteTab = Exclude<Tab, 'Books'>;
+type IconName = keyof typeof Ionicons.glyphMap;
+
+const notes = {
+  Lists: { key: '@wrivo/reading-lists', icon: 'list-outline', placeholder: 'Create a reading list…', empty: 'Create your first reading list.' },
+  Vocabulary: { key: '@wrivo/vocabulary', icon: 'language-outline', placeholder: 'Add a word and meaning…', empty: 'Words you save while reading will appear here.' },
+  Quotes: { key: '@wrivo/quotes', icon: 'chatbubble-outline', placeholder: 'Save a favourite quote…', empty: 'Favourite quotes will appear here.' },
+} as const;
 
 export function LibraryScreen() {
-  const { library } = useApp(); const [tab, setTab] = useState<Tab>('Books'); const [query, setQuery] = useState(''); const [entry, setEntry] = useState(''); const [items, setItems] = useState<string[]>([]); const [lists, setLists] = useState<string[]>([]);
-  useEffect(() => { void Promise.all([AsyncStorage.getItem(VOCAB_KEY), AsyncStorage.getItem(QUOTES_KEY), AsyncStorage.getItem(LISTS_KEY)]).then(([vocab, quotes, savedLists]) => { setItems(JSON.parse(tab === 'Vocabulary' ? vocab ?? '[]' : quotes ?? '[]') as string[]); setLists(JSON.parse(savedLists ?? '[]') as string[]); }); }, [tab]);
-  const addItem = async () => { if (!entry.trim()) return; const next = [...items, entry.trim()]; setItems(next); setEntry(''); await AsyncStorage.setItem(tab === 'Vocabulary' ? VOCAB_KEY : tab === 'Quotes' ? QUOTES_KEY : LISTS_KEY, JSON.stringify(next)); };
-  const filteredBooks = library.filter((book) => `${book.title} ${book.author}`.toLowerCase().includes(query.toLowerCase()));
-  return <Screen><View style={styles.header}><View><Text style={styles.title}>Your library</Text><Text style={styles.intro}>{library.length} saved books · your private reading space</Text></View><Ionicons name="library-outline" size={28} color={colors.accent} /></View><View style={styles.tabs}>{(['Books', 'Lists', 'Vocabulary', 'Quotes'] as Tab[]).map((item) => <Pressable key={item} onPress={() => { setTab(item); setEntry(''); }} style={[styles.tab, tab === item && styles.activeTab]}><Text style={[styles.tabText, tab === item && styles.activeTabText]}>{item}</Text></Pressable>)}</View>{tab === 'Books' ? <><View style={styles.search}><Ionicons name="search-outline" size={18} color={colors.muted} /><TextInput value={query} onChangeText={setQuery} placeholder="Search saved books..." placeholderTextColor={colors.muted} style={styles.input} /></View>{filteredBooks.length ? filteredBooks.map((book) => <BookCard key={book.id} book={book} />) : <Empty text={library.length ? 'No matching books.' : 'Save books from Explore to find them here.'} />}</> : <><View style={styles.addRow}><TextInput value={entry} onChangeText={setEntry} placeholder={tab === 'Vocabulary' ? 'Add a word and meaning...' : tab === 'Quotes' ? 'Save a favourite quote...' : 'Create a reading list...'} placeholderTextColor={colors.muted} style={styles.input} /><Pressable onPress={() => void addItem()} style={styles.addButton}><Ionicons name="add" size={22} color={colors.white} /></Pressable></View>{(tab === 'Lists' ? lists : items).length ? (tab === 'Lists' ? lists : items).map((item, index) => <View key={`${item}-${index}`} style={styles.note}><Ionicons name={tab === 'Vocabulary' ? 'language-outline' : tab === 'Quotes' ? 'quote-outline' : 'list-outline'} size={20} color={colors.accent} /><Text style={styles.noteText}>{item}</Text></View>) : <Empty text={tab === 'Lists' ? 'Create your first reading list.' : tab === 'Vocabulary' ? 'Words you save while reading will appear here.' : 'Favourite quotes will appear here.'} />}</>}</Screen>;
+  const styles = useStyles();
+  const { palette } = useAppTheme();
+  const { library, changeLibraryBook } = useApp();
+  const { width } = useWindowDimensions();
+  const [tab, setTab] = useState<Tab>('Books');
+  const [query, setQuery] = useState('');
+  const [sort, setSort] = useState<LibrarySort>(librarySortOptions.recentlyAdded);
+  const [showSort, setShowSort] = useState(false);
+  const [showArchived, setShowArchived] = useState(false);
+  const [actionBookId, setActionBookId] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState('');
+
+  const search = query.trim().toLowerCase();
+  const currentBooks = library.filter((book) => (book.archivedAt !== undefined) === showArchived);
+  const visibleBooks = sortLibraryBooks(
+    currentBooks.filter((book) => `${book.title} ${book.author}`.toLowerCase().includes(search)),
+    sort.field,
+  );
+  const actionBook = library.find((book) => book.id === actionBookId);
+
+  function switchCollection(archived: boolean) {
+    if (showArchived === archived) return;
+    setShowArchived(archived);
+    setQuery('');
+    setShowSort(false);
+    setFeedback('');
+  }
+
+  return (
+    <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.scrollContent, width >= 800 && styles.wideContent]}>
+        <View style={styles.content}>
+          <View style={styles.header}>
+            <View style={styles.headerCopy}>
+              <Text accessibilityRole="header" style={styles.title}>Your library</Text>
+              <Text style={styles.count}>{library.length} {library.length === 1 ? 'saved book' : 'saved books'}</Text>
+            </View>
+            <View style={styles.headerIcon}>
+              <Ionicons name="library-outline" size={27} color={palette.green} />
+            </View>
+          </View>
+
+          <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabs}>
+            {tabs.map((item) => (
+              <Pressable
+                key={item}
+                accessibilityRole="button"
+                accessibilityState={{ selected: item === tab }}
+                onPress={() => { setTab(item); setShowSort(false); }}
+                style={({ pressed }) => [styles.tab, item === tab && styles.activeTab, pressed && styles.pressed]}
+              >
+                <Text style={[styles.tabText, item === tab && styles.activeTabText]}>{item}</Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+
+          {tab === 'Books' ? (
+            <>
+              <View accessibilityRole="tablist" accessibilityLabel="Library books" style={styles.bookViews}>
+                <Pressable
+                  accessibilityRole="tab"
+                  aria-selected={!showArchived}
+                  onPress={() => switchCollection(false)}
+                  style={({ pressed }) => [styles.bookView, !showArchived && styles.bookViewSelected, pressed && styles.pressed]}
+                >
+                  <Text style={styles.bookViewLabel}>Saved</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="tab"
+                  accessibilityLabel="Archived"
+                  aria-selected={showArchived}
+                  onPress={() => switchCollection(true)}
+                  style={({ pressed }) => [styles.bookView, showArchived && styles.bookViewSelected, pressed && styles.pressed]}
+                >
+                  <Ionicons name="archive-outline" size={16} color={palette.green} />
+                  <Text style={styles.bookViewLabel}>Archived</Text>
+                </Pressable>
+              </View>
+              <View style={styles.tools}>
+                <View style={styles.search}>
+                  <ReaderSearchField value={query} onChangeText={setQuery} placeholder={showArchived ? 'Search archived books' : 'Search saved books'} />
+                </View>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Sort ${showArchived ? 'archived' : 'saved'} books, ${sort.label}`}
+                  aria-expanded={showSort}
+                  onPress={() => setShowSort(!showSort)}
+                  style={({ pressed }) => [styles.sortButton, width < 380 && styles.sortIconOnly, showSort && styles.sortOpen, pressed && styles.pressed]}
+                >
+                  <Ionicons name="swap-vertical-outline" size={20} color={palette.green} />
+                  {width >= 380 && <Text style={styles.sortLabel}>{sort.label}</Text>}
+                  {width >= 380 && <Ionicons name={showSort ? 'chevron-up' : 'chevron-down'} size={13} color={palette.green} />}
+                </Pressable>
+              </View>
+
+              {showSort && (
+                <View accessibilityRole="radiogroup" accessibilityLabel="Sort books" style={styles.sortMenu}>
+                  {Object.values(librarySortOptions).map((option) => (
+                    <Pressable
+                      key={option.field}
+                      accessibilityRole="radio"
+                      accessibilityLabel={option.label}
+                      aria-checked={option.field === sort.field}
+                      onPress={() => { setSort(option); setShowSort(false); }}
+                      style={({ pressed }) => [styles.sortOption, option.field === sort.field && styles.sortOptionSelected, pressed && styles.pressed]}
+                    >
+                      <Ionicons name={option.icon} size={18} color={palette.green} />
+                      <Text style={styles.sortOptionLabel}>{option.label}</Text>
+                      {option.field === sort.field && <Ionicons name="checkmark" size={17} color={palette.green} />}
+                    </Pressable>
+                  ))}
+                </View>
+              )}
+
+              {!!feedback && <Text accessibilityLiveRegion="polite" style={styles.feedback}>{feedback}</Text>}
+              {visibleBooks.length > 0 ? (
+                <View>
+                  {visibleBooks.map((book) => (
+                    <BookCard key={book.id} book={book} action={(
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`Actions for ${book.title}`}
+                        onPress={() => setActionBookId(book.id)}
+                        style={({ pressed }) => [styles.bookActions, pressed && styles.pressed]}
+                      >
+                        <Ionicons name="ellipsis-horizontal" size={21} color={palette.green} />
+                      </Pressable>
+                    )} />
+                  ))}
+                </View>
+              ) : (
+                <LibraryEmpty
+                  icon={showArchived ? 'archive-outline' : 'book-outline'}
+                  text={currentBooks.length ? 'No matching books.' : showArchived ? 'No archived books yet.' : 'No saved books yet.'}
+                />
+              )}
+            </>
+          ) : <LibraryNotes key={tab} tab={tab} />}
+        </View>
+      </ScrollView>
+      {actionBook && (
+        <LibraryBookActions
+          book={actionBook}
+          onClose={() => setActionBookId(null)}
+          onChange={async (action) => {
+            await changeLibraryBook(actionBook.id, action);
+            const messages = { archive: 'Book archived.', restore: 'Book restored to your library.', remove: 'Book removed from your library.' };
+            setFeedback(messages[action]);
+          }}
+        />
+      )}
+    </SafeAreaView>
+  );
 }
-function Empty({ text }: { text: string }) { return <View style={styles.empty}><Ionicons name="book-outline" size={30} color={colors.accent} /><Text style={styles.emptyText}>{text}</Text></View>; }
-const styles = StyleSheet.create({ header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }, title: { ...typography.title, fontFamily: platformFont, color: colors.ink }, intro: { fontFamily: platformFont, color: colors.muted, marginTop: spacing.sm }, tabs: { flexDirection: 'row', gap: 6, marginVertical: spacing.lg, flexWrap: 'wrap' }, tab: { borderWidth: 1, borderColor: colors.border, borderRadius: 16, paddingHorizontal: 10, paddingVertical: 7 }, activeTab: { backgroundColor: colors.accent, borderColor: colors.accent }, tabText: { fontFamily: platformFont, fontSize: 11, color: colors.ink }, activeTabText: { color: colors.white, fontWeight: '700' }, search: { height: 46, borderRadius: 23, backgroundColor: '#F0F0F0', flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.md, gap: spacing.sm, marginBottom: spacing.md }, addRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.md }, input: { flex: 1, fontFamily: platformFont, color: colors.ink, paddingVertical: spacing.sm }, addButton: { width: 42, height: 42, borderRadius: 21, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }, note: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.md, borderWidth: 1, borderColor: colors.border, borderRadius: 14, marginBottom: spacing.sm, backgroundColor: colors.surface }, noteText: { flex: 1, fontFamily: platformFont, color: colors.ink, lineHeight: 20 }, empty: { alignItems: 'center', marginTop: spacing.xxl }, emptyText: { fontFamily: platformFont, color: colors.muted, textAlign: 'center', marginTop: spacing.sm } });
+
+function LibraryNotes({ tab }: { tab: NoteTab }) {
+  const styles = useStyles();
+  const { palette, colors } = useAppTheme();
+  const note = notes[tab];
+  const [entry, setEntry] = useState('');
+  const [items, setItems] = useState<string[] | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    void AsyncStorage.getItem(note.key).then((stored) => {
+      const loaded: unknown = JSON.parse(stored ?? '[]');
+      if (!Array.isArray(loaded) || !loaded.every((item) => typeof item === 'string')) {
+        throw new Error('Invalid saved entries');
+      }
+      if (active) setItems(loaded);
+    }).catch(() => {
+      if (active) setError(`Couldn’t load ${tab.toLowerCase()}.`);
+    });
+    return () => { active = false; };
+  }, [note.key, tab]);
+
+  async function addItem() {
+    const value = entry.trim();
+    if (!items || !value || saving) return;
+    setSaving(true);
+    setError('');
+    const nextItems = [...items, value];
+    try {
+      await AsyncStorage.setItem(note.key, JSON.stringify(nextItems));
+      setItems(nextItems);
+      setEntry('');
+    } catch {
+      setError('Couldn’t save this entry. Try again.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const canAdd = !!items && !!entry.trim() && !saving;
+
+  return (
+    <>
+      <View style={styles.tools}>
+        <TextInput
+          accessibilityLabel={note.placeholder}
+          editable={!!items && !saving}
+          value={entry}
+          onChangeText={setEntry}
+          onSubmitEditing={() => void addItem()}
+          placeholder={note.placeholder}
+          placeholderTextColor={palette.muted}
+          style={styles.noteInput}
+        />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Add to ${tab.toLowerCase()}`}
+          disabled={!canAdd}
+          onPress={() => void addItem()}
+          style={({ pressed }) => [styles.addButton, (pressed || !canAdd) && styles.pressed]}
+        >
+          <Ionicons name="add" size={23} color={colors.white} />
+        </Pressable>
+      </View>
+      {!!error && <Text accessibilityRole="alert" style={styles.emptyText}>{error}</Text>}
+      {items && (items.length > 0 ? (
+        <View style={styles.noteList}>
+          {items.map((item, index) => (
+            <View key={`${item}-${index}`} style={styles.note}>
+              <Ionicons name={note.icon} size={20} color={palette.green} />
+              <Text style={styles.noteText}>{item}</Text>
+            </View>
+          ))}
+        </View>
+      ) : <LibraryEmpty icon={note.icon} text={note.empty} />)}
+    </>
+  );
+}
+
+function LibraryEmpty({ icon, text }: { icon: IconName; text: string }) {
+  const styles = useStyles();
+  const { palette } = useAppTheme();
+  return (
+    <View style={styles.empty}>
+      <View style={styles.emptyIcon}>
+        <Ionicons name={icon} size={23} color={palette.green} />
+      </View>
+      <Text accessibilityLiveRegion="polite" style={styles.emptyText}>{text}</Text>
+    </View>
+  );
+}
+
+const useStyles = createThemedStyles(({ palette, colors }) => ({
+  screen: { flex: 1, backgroundColor: palette.paper },
+  scrollContent: { padding: 20, paddingTop: spacing.lg, paddingBottom: spacing.xxl },
+  wideContent: { paddingHorizontal: 48 },
+  content: { width: '100%', maxWidth: 1104, alignSelf: 'center', gap: spacing.md },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.md, paddingBottom: spacing.sm },
+  headerCopy: { flex: 1, gap: spacing.xs },
+  title: { ...typography.display, color: palette.forest, letterSpacing: -0.6 },
+  count: { ...typography.body, color: palette.muted },
+  headerIcon: { width: 52, height: 52, borderRadius: 16, backgroundColor: palette.sage, alignItems: 'center', justifyContent: 'center' },
+  tabs: { gap: spacing.sm, paddingBottom: spacing.xs },
+  tab: {
+    minHeight: 44, justifyContent: 'center', borderWidth: 1, borderColor: palette.line, borderRadius: 24,
+    paddingHorizontal: 14, backgroundColor: palette.panel,
+  },
+  activeTab: { borderColor: palette.green, backgroundColor: palette.greenFill },
+  tabText: { ...typography.caption, fontSize: 14, color: palette.forest },
+  activeTabText: { color: colors.white },
+  bookViews: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
+  bookView: {
+    minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, borderRadius: 10,
+  },
+  bookViewSelected: { backgroundColor: palette.sage },
+  bookViewLabel: { ...typography.caption, color: palette.green },
+  bookActions: { width: 44, height: 44, marginLeft: spacing.sm, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  feedback: { ...typography.caption, color: palette.green },
+  pressed: { opacity: 0.72 },
+  tools: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  search: { flex: 1, minWidth: 0 },
+  sortButton: {
+    minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    paddingHorizontal: 12, borderWidth: 1, borderColor: palette.line, borderRadius: 24, backgroundColor: palette.panel,
+  },
+  sortIconOnly: { width: 48, paddingHorizontal: 0 },
+  sortOpen: { backgroundColor: palette.sage },
+  sortLabel: { ...typography.caption, color: palette.green },
+  sortMenu: {
+    width: 240, maxWidth: '100%', alignSelf: 'flex-end', padding: spacing.xs, gap: 2,
+    borderWidth: 1, borderColor: palette.line, borderRadius: 14, backgroundColor: palette.panel,
+  },
+  sortOption: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: 10, borderRadius: 10 },
+  sortOptionSelected: { backgroundColor: palette.sage },
+  sortOptionLabel: { ...typography.caption, flex: 1, color: palette.forest },
+  empty: {
+    alignItems: 'center', gap: 10, padding: spacing.lg, borderWidth: 1,
+    borderColor: palette.line, borderRadius: 16, backgroundColor: palette.panel,
+  },
+  emptyIcon: { width: 44, height: 44, borderRadius: 14, backgroundColor: palette.sage, alignItems: 'center', justifyContent: 'center' },
+  emptyText: { ...typography.body, fontSize: 14, color: palette.muted, textAlign: 'center' },
+  noteInput: {
+    flex: 1, minHeight: 48, paddingHorizontal: 14, paddingVertical: 10, borderWidth: 1, borderColor: palette.line,
+    borderRadius: 24, backgroundColor: palette.panel, fontFamily: platformFont, fontSize: 14, color: palette.forest,
+  },
+  addButton: { width: 48, height: 48, borderRadius: 24, backgroundColor: palette.greenFill, alignItems: 'center', justifyContent: 'center' },
+  noteList: { gap: spacing.sm },
+  note: {
+    flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.md,
+    borderWidth: 1, borderColor: palette.line, borderRadius: 14, backgroundColor: palette.panel,
+  },
+  noteText: { ...typography.body, flex: 1, color: palette.forest },
+}));

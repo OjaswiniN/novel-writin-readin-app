@@ -6,11 +6,49 @@ export type Book = {
   author: string;
   description: string;
   category: string;
+  language?: string;
   tags: string[];
   saved?: boolean;
+  savedAt?: number;
+  archivedAt?: number;
+  updatedAt?: number;
   progress?: number;
+  lastReadAt?: number;
+  salesCount?: number;
+  format?: 'book' | 'short-story';
+  premium?: boolean;
 };
+
+export type LibraryBookAction = 'archive' | 'restore' | 'remove';
+
+export function isDraftBook(book: Book) {
+  return book.id.startsWith('draft-');
+}
 
 export type UserPreferences = {
   activeMode: AppMode;
 };
+
+export type ReaderProfile = {
+  name: string;
+  username: string;
+  bio: string;
+  gender: string;
+  location: string;
+  links: string[];
+  photoUrl: string;
+  coverUrl: string;
+  publicLibraryBookIds: string[];
+};
+
+export function normalizeProfileLink(value: string) {
+  try {
+    const url = new URL(value.trim());
+    if (!url.hostname || (url.protocol !== 'http:' && url.protocol !== 'https:') || url.username || url.password) {
+      return null;
+    }
+    return url.href;
+  } catch {
+    return null;
+  }
+}
