@@ -21,16 +21,28 @@ export function ExploreScreen() {
   useEffect(() => {
     if (!params?.all) return;
     setQuery('');
+    setGenre(''); setLanguage(''); setMood(''); setPersonalized(true);
     setSelectedBookId(null);
     scroll.current?.scrollTo({ y: 0, animated: false });
     navigation.setParams({ all: undefined });
   }, [params?.all, navigation]);
   const [query, setQuery] = useState('');
+  const [genre,setGenre]=useState('');
+  const [language,setLanguage]=useState('');
+  const [mood,setMood]=useState('');
+  const [personalized,setPersonalized]=useState(true);
+  const [filtersOpen,setFiltersOpen]=useState(false);
   const [selectedBookId, setSelectedBookId] = useState<string | null>(null);
   const published = useMemo(() => discoveryBooks(books), [books]);
   const tags = useMemo(() => getPopularTags(published), [published]);
   const search = query.trim();
-  const results = search ? prioritizeStories(searchStories(published, search), readerSettings) : [];
+  const genres=[...new Set(published.map(b=>b.category.trim()).filter(Boolean))].sort();
+  const languages=[...new Set(published.map(b=>b.language?.trim()).filter((x):x is string=>!!x))].sort();
+  const moods=['Comforting','Heartbreaking','Suspenseful','Funny','Romantic','Dark'];
+  const moodTerms:Record<string,string[]>={Comforting:['comfort','cozy','wholesome','healing'],Heartbreaking:['heartbreak','sad','tragic','angst'],Suspenseful:['suspense','thriller','mystery'],Funny:['comedy','humor','funny'],Romantic:['romance','romantic','love'],Dark:['dark','horror','gothic']};
+  const active=!!(search||genre||language||mood);
+  const filtered=searchStories(published,search).filter(b=>(!genre||b.category===genre)&&(!language||b.language?.trim()===language)&&(!mood||moodTerms[mood].some(t=>[b.category,...b.tags].join(' ').toLowerCase().includes(t))));
+  const results=personalized?prioritizeStories(filtered,readerSettings):filtered;
   const selectedBook = published.find((book) => book.id === selectedBookId);
 
   return (
@@ -39,7 +51,16 @@ export function ExploreScreen() {
         <View style={styles.content}>
           <Text accessibilityRole="header" style={styles.title}>Explore</Text>
           <ReaderSearchField value={query} onChangeText={setQuery} />
-          {search ? (
+          <View style={styles.discovery}>
+            <Text style={styles.sectionTitle}>Find your next favourite story</Text>
+            <Text style={styles.resultCount}>Explore by mood, genre or language.</Text>
+            <Text style={styles.sectionTitle}>What are you in the mood for?</Text>
+            <View style={styles.tags}>{moods.map(x=><Pressable key={x} accessibilityRole="button" accessibilityState={{selected:mood===x}} onPress={()=>setMood(mood===x?'':x)} style={[styles.tag,mood===x&&styles.activeTag]}><Text style={[styles.tagLabel,mood===x&&styles.activeLabel]}>{x}</Text></Pressable>)}</View>
+            <View style={styles.resultsHeader}><Pressable accessibilityRole="button" accessibilityState={{expanded:filtersOpen}} onPress={()=>setFiltersOpen(!filtersOpen)} style={styles.tag}><Text style={styles.tagLabel}>{filtersOpen?'Hide filters':'More filters'}</Text></Pressable><Pressable accessibilityRole="button" onPress={()=>{setQuery('');setGenre('');setLanguage('');setMood('')}}><Text style={styles.tagLabel}>Clear filters</Text></Pressable></View>
+            {filtersOpen&&<><Text style={styles.sectionTitle}>Genre</Text><View style={styles.tags}>{['',...genres].map(x=><Pressable key={x} accessibilityRole="button" accessibilityState={{selected:genre===x}} onPress={()=>setGenre(x)} style={[styles.tag,genre===x&&styles.activeTag]}><Text style={[styles.tagLabel,genre===x&&styles.activeLabel]}>{x||'All genres'}</Text></Pressable>)}</View><Text style={styles.sectionTitle}>Language</Text><View style={styles.tags}>{['',...languages].map(x=><Pressable key={x} accessibilityRole="button" accessibilityState={{selected:language===x}} onPress={()=>setLanguage(x)} style={[styles.tag,language===x&&styles.activeTag]}><Text style={[styles.tagLabel,language===x&&styles.activeLabel]}>{x||'All languages'}</Text></Pressable>)}</View></>}
+            <Text style={styles.sectionTitle}>Discovery order</Text><View style={styles.tags}>{[true,false].map(x=><Pressable key={String(x)} accessibilityRole="button" accessibilityState={{selected:personalized===x}} onPress={()=>setPersonalized(x)} style={[styles.tag,personalized===x&&styles.activeTag]}><Text style={[styles.tagLabel,personalized===x&&styles.activeLabel]}>{x?'For you':'Catalog order'}</Text></Pressable>)}</View>
+          </View>
+          {active ? (
             <View style={styles.section}>
               <View style={styles.resultsHeader}>
                 <Text accessibilityRole="header" style={styles.sectionTitle}>Search results</Text>
@@ -76,7 +97,7 @@ export function ExploreScreen() {
                 </View>
               ) : <ExploreNotice icon="pricetags-outline" text="Tags will appear as stories are published." />}
               <Text accessibilityRole="header" style={styles.sectionTitle}>All stories</Text>
-              {prioritizeStories(published, readerSettings).map(book => (
+              {results.map(book => (
                 <StoryRow key={book.id} book={book} onOpen={() => setSelectedBookId(book.id)} />
               ))}
             </View>
@@ -107,6 +128,9 @@ const useStyles = createThemedStyles(({ colors }) => ({
   content: { width: '100%', maxWidth: 1104, alignSelf: 'center', gap: spacing.lg },
   title: { ...typography.display, color: colors.ink },
   section: { gap: spacing.md },
+  discovery:{gap:spacing.md,padding:spacing.lg,borderRadius:18,backgroundColor:colors.surface,borderWidth:1,borderColor:colors.border},
+  activeTag:{backgroundColor:colors.accent},
+  activeLabel:{color:colors.background},
   sectionTitle: { ...typography.title, color: colors.ink },
   resultsHeader: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
   resultCount: { ...typography.caption, color: colors.muted },
