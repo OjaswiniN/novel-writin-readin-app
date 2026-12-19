@@ -45,6 +45,7 @@ export function studio(db) {
     CREATE TABLE IF NOT EXISTS sessions (key TEXT PRIMARY KEY, owner TEXT, expires INTEGER);
     CREATE TABLE IF NOT EXISTS works (id INTEGER PRIMARY KEY, owner TEXT, version INTEGER, published INTEGER, released INTEGER);
     CREATE TABLE IF NOT EXISTS revisions (work INTEGER, version INTEGER, content TEXT, PRIMARY KEY(work,version));
+    CREATE TABLE IF NOT EXISTS role_profiles (owner TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('reader','writer')), handle TEXT NOT NULL COLLATE NOCASE, display_name TEXT NOT NULL, bio TEXT NOT NULL DEFAULT '', PRIMARY KEY(owner,role), UNIQUE(role,handle));
     CREATE TABLE IF NOT EXISTS shelves (owner TEXT, book TEXT, data TEXT, PRIMARY KEY(owner,book));
   `);
   const publicRows = db.prepare(
@@ -130,6 +131,20 @@ export function studio(db) {
     if (path === '/api/logout') {
       db.prepare('DELETE FROM sessions WHERE key=?').run(key);
       return send(200, {});
+    }
+    if (path === '/api/profiles') {
+      const { role, profile } = input;
+      if (profile !== undefined) {
+        if (!['reader','writer'].includes(role) || !profile || typeof profile !== 'object' ||
+            typeof profile.handle !== 'string' || !/^[a-zA-Z0-9_]{3,32}$/.test(profile.handle) ||
+            typeof profile.displayName !== 'string' || !profile.displayName.trim() || profile.displayName.length > 80 ||
+            typeof profile.bio !== 'string' || profile.bio.length > 1000)
+          return error(400, 'Invalid profile');
+        const existing = db.prepare('SELECT owner FROM role_profiles WHERE role=? AND handle=?').get(role, profile.handle);
+        if (existing && existing.owner !== owner) return error(409, 'Username unavailable');
+        db.prepare('INSERT INTO role_profiles(owner,role,handle,display_name,bio) VALUES(?,?,?,?,?) ON CONFLICT(owner,role) DO UPDATE SET handle=excluded.handle,display_name=excluded.display_name,bio=excluded.bio').run(owner,role,profile.handle.toLowerCase(),profile.displayName.trim(),profile.bio);
+      }
+      return send(200, Object.fromEntries(db.prepare('SELECT role,handle,display_name AS displayName,bio FROM role_profiles WHERE owner=?').all(owner).map(({role,...profile})=>[role,profile])));
     }
     if (path === '/api/shelf') {
       const { id, state } = input;
