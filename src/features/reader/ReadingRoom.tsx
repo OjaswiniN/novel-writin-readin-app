@@ -50,6 +50,9 @@ export function ReadingRoom({ book, close }: { book: Book; close: () => void }) 
   const [size, setSize] = useState(19);
   const scrollRef=useRef<ScrollView>(null);
   const scrollY=useRef(0);
+  const swipeStart=useRef<{x:number;y:number}|null>(null);
+  const navigating=useRef(false);
+  const [swipe,setSwipe]=useState(true);
   const [autoScroll,setAutoScroll]=useState(false);
   const [scrollSpeed,setScrollSpeed]=useState(24);
   const [sleepMinutes,setSleepMinutes]=useState(0);
@@ -97,7 +100,8 @@ export function ReadingRoom({ book, close }: { book: Book; close: () => void }) 
   const page = pages[position] ?? pages[0]!;
   const track = cloud.session && /^(sample|public|story)-/.test(book.id);
   async function go(next: number, exit = false, finish = false) {
-    if (busy) return;
+    if (busy||navigating.current) return;
+    navigating.current=true;
     setBusy(true);
     setError('');
     try {
@@ -113,10 +117,11 @@ export function ReadingRoom({ book, close }: { book: Book; close: () => void }) 
       setError('Progress could not sync. You can still read on this device.');
       if (!exit) setPosition(next);
     } finally {
+      navigating.current=false;
       setBusy(false);
     }
   }
-  useEffect(()=>{scrollY.current=0},[position]);
+  useEffect(()=>{scrollY.current=0;scrollRef.current?.scrollTo({y:0,animated:false})},[position]);
   useEffect(()=>{if(!autoScroll||settings||tools||contents||selection)return;const timer=setInterval(()=>{scrollY.current+=scrollSpeed/10;scrollRef.current?.scrollTo({y:scrollY.current,animated:false})},100);return()=>clearInterval(timer)},[autoScroll,scrollSpeed,settings,tools,contents,selection,position]);
   useEffect(()=>{if(!autoScroll||!sleepMinutes)return;const timer=setTimeout(()=>setAutoScroll(false),sleepMinutes*60000);return()=>clearTimeout(timer)},[autoScroll,sleepMinutes]);
   return (
@@ -142,7 +147,7 @@ export function ReadingRoom({ book, close }: { book: Book; close: () => void }) 
           {settingSection==='Typography'&&<View style={[row,{justifyContent:'space-between'}]}><ReaderButton secondary label="A−" onPress={()=>setSize(Math.max(15,size-2))}/><Text style={{color:c.ink}}>Text size · {size}</Text><ReaderButton secondary label="A+" onPress={()=>setSize(Math.min(31,size+2))}/></View>}{settingSection==='Page animations'&&<><Text style={{color:c.ink,fontWeight:'600'}}>Page transition</Text><View style={{flexDirection:'row',gap:6,flexWrap:'wrap'}}>{['None','Fade','Slide'].map(v=><ReaderButton key={v} secondary={transition!==v} label={v} onPress={()=>setTransition(v)}/>)}</View>{reduced&&<Text style={{color:c.muted}}>System reduced motion is enabled.</Text>}</>}
             {([{label:'Paper',values:['Original','White','Sepia','Lavender','Midnight'],selected:paper,change:setPaper},{label:'Font',values:['Original','Serif','Sans','Mono'],selected:font,change:setFont},{label:'Line spacing',values:['Original','Compact','Comfortable','Wide'],selected:line===0?'Original':line===1.4?'Compact':line===1.8?'Comfortable':'Wide',change:(v:string)=>setLine(v==='Original'?0:v==='Compact'?1.4:v==='Comfortable'?1.8:2.2)},{label:'Margins',values:['Narrow','Medium','Wide'],selected:margin===8?'Narrow':margin===24?'Medium':'Wide',change:(v:string)=>setMargin(v==='Narrow'?8:v==='Medium'?24:40)}]).filter(group=>settingSection==='Appearance'?group.label==='Paper':settingSection==='Typography'?group.label!=='Paper':false).map(group=><View key={group.label} style={{gap:6}}><Text style={{color:c.ink,fontWeight:'600'}}>{group.label}</Text><View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>{group.values.map(v=><Pressable key={v} accessibilityRole="button" accessibilityState={{selected:group.selected===v}} onPress={()=>group.change(v)} style={{padding:9,borderRadius:18,borderWidth:1,borderColor:group.selected===v?c.accent:c.border}}><Text style={{color:c.ink}}>{v}</Text></Pressable>)}</View></View>)}
           {settingSection==='Accessibility'&&<Text style={{color:c.muted}}>System reduced motion: {reduced?'On':'Off'}. Reading ruler and additional fonts are planned.</Text>}
-          {settingSection==='Reading layout'&&<View style={{gap:6}}><ReaderButton secondary={!continuous} label="Continue at page end" onPress={()=>setContinuous(!continuous)}/><Text style={{color:c.muted}}>{continuous?'On · Next page opens when you reach the bottom while scrolling.':'Off · Use page navigation.'}</Text></View>}
+          {settingSection==='Reading layout'&&<View style={{gap:6}}><ReaderButton secondary={!continuous} label="Continue at page end" onPress={()=>setContinuous(!continuous)}/><ReaderButton secondary={!swipe} label={swipe?'Swipe navigation on':'Swipe navigation off'} onPress={()=>setSwipe(!swipe)}/><Text style={{color:c.muted}}>{continuous?'On · Next page opens when you reach the bottom while scrolling.':'Off · Use page navigation.'}</Text></View>}
           {settingSection==='Auto-scroll'&&<View style={{gap:6}}><ReaderButton label={autoScroll?'Pause auto-scroll':'Start auto-scroll'} onPress={()=>{setAutoScroll(!autoScroll);setSettings(false)}}/><Text style={{color:c.ink}}>Speed</Text><View style={{flexDirection:'row',flexWrap:'wrap'}}>{[12,24,48].map((v,i)=><ReaderButton key={v} secondary={scrollSpeed!==v} label={['Slow','Medium','Fast'][i]} onPress={()=>setScrollSpeed(v)}/>)}</View><Text style={{color:c.ink}}>Sleep timer</Text><View style={{flexDirection:'row',flexWrap:'wrap'}}>{[0,5,15,30,60].map(v=><ReaderButton key={v} secondary={sleepMinutes!==v} label={v?v+' min':'Off'} onPress={()=>setSleepMinutes(v)}/>)}</View></View>}
           {settingSection==='Accessibility'&&<ReaderButton secondary={!ruler} label={ruler?'Reading guide on':'Reading guide off'} onPress={()=>setRuler(!ruler)}/>}
           {['Audio & narration','Reading interactions','Language'].includes(settingSection)&&<Text style={{color:c.muted}}>Additional controls are planned for this section.</Text>}
@@ -163,9 +168,11 @@ export function ReadingRoom({ book, close }: { book: Book; close: () => void }) 
           <Animated.View style={{flex:1,opacity:motion,transform:[{translateX:transition==='Slide'&&!reduced?motion.interpolate({inputRange:[0,1],outputRange:[18,0]}):0}]}}>
           <ScrollView
             ref={scrollRef}
-            onTouchStart={()=>{if(autoScroll)setAutoScroll(false)}}
+            onTouchStart={e=>{if(autoScroll)setAutoScroll(false);swipeStart.current={x:e.nativeEvent.pageX,y:e.nativeEvent.pageY}}}
+            onTouchCancel={()=>{swipeStart.current=null}}
+            onTouchEnd={e=>{const start=swipeStart.current;swipeStart.current=null;if(!start||!swipe||selection||busy)return;const dx=e.nativeEvent.pageX-start.x,dy=e.nativeEvent.pageY-start.y;if(Math.abs(dx)<70||Math.abs(dx)<Math.abs(dy)*1.8)return;const next=position+(dx<0?1:-1);if(next>=0&&next<pages.length)void go(next)}}
             scrollEventThrottle={100}
-            onScroll={e=>{const n=e.nativeEvent;scrollY.current=n.contentOffset.y;if(continuous&&n.contentOffset.y>0&&n.contentOffset.y+n.layoutMeasurement.height>=n.contentSize.height-8&&!busy&&position+1<pages.length){setAutoScroll(false);void go(position+1)}}}
+            onScroll={e=>{const n=e.nativeEvent;scrollY.current=n.contentOffset.y;if(continuous&&n.contentOffset.y>0&&n.contentOffset.y+n.layoutMeasurement.height>=n.contentSize.height-8&&!busy&&position+1<pages.length){void go(position+1)}}}
             key={position}
             contentContainerStyle={{ paddingHorizontal: margin, gap: 24, paddingVertical: 36 }}
           >
