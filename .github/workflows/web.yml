@@ -1,0 +1,28 @@
+name: Web
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --legacy-peer-deps
+      - run: npm run typecheck
+      - run: npm run build:web
+      - name: Test public catalog and web server
+        run: |
+          DB_PATH=:memory: npm run serve &
+          curl --retry 8 --retry-connrefused -fsS http://127.0.0.1:3000/ -o /dev/null
+          curl -fsS http://127.0.0.1:3000/api/stories | grep -Fx '[]'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wrivo-web
+          path: |
+            dist/
+            server/
+            package.json
