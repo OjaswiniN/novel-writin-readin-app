@@ -9,9 +9,7 @@ import { ExploreScreen } from '../features/reader/ExploreScreen';
 import { NotificationScreen } from '../features/reader/NotificationScreen';
 import { BookReaderScreen } from '../features/reader/BookReaderScreen';
 import { ProfileScreen } from '../features/profile/ProfileScreen';
-import { WriterHomeScreen } from '../features/writer/WriterHomeScreen';
-import { WritingStudioScreen } from '../features/writing-studio/WritingStudioScreen';
-import { WriterBookEditorScreen } from '../features/writer/WriterBookEditorScreen';
+import { WriterWorkspaceScreen } from '../features/writing-studio/WriterWorkspaceScreen';
 import { platformFont, spacing } from '../shared/design/theme';
 import type { AppMode } from '../shared/types/domain';
 import { createThemedStyles, useAppTheme } from '../shared/design/AppTheme';
@@ -75,7 +73,8 @@ function ReaderNavigator() {
   </ReaderTabs.Navigator>;
 }
 function WriterNavigator() {
-
+  const { colors } = useAppTheme();
+  return <WriterTabs.Navigator screenOptions={{ headerShown: false, tabBarActiveTintColor: colors.accent }}><WriterTabs.Screen name="Workspace" component={WriterWorkspaceScreen} /><WriterTabs.Screen name="Profile" component={ProfileScreen} /></WriterTabs.Navigator>; }
 
 export function AppNavigator() {
   const styles = useStyles();
