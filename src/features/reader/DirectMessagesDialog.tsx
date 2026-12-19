@@ -7,12 +7,17 @@ import { useAppTheme } from '../../shared/design/AppTheme';
 
 const filters = ['All', 'Unread', 'Groups', 'Requests'] as const;
 type Filter = typeof filters[number];
+type GroupSettings = { description:string; admins:string[]; posting:'Everyone'|'Admins'; invitations:'Admins'|'Everyone'; muted:boolean; pinned?:number };
+const defaultGroup:GroupSettings={description:'',admins:[],posting:'Everyone',invitations:'Admins',muted:false};
 
 export function DirectMessagesDialog({ onClose, premiumMessaging = false }: { onClose: () => void; premiumMessaging?: boolean }) {
   const { palette } = useAppTheme();
   const [filter, setFilter] = useState<Filter>('All');
   const [search, setSearch] = useState('');
   const [privacy, setPrivacy] = useState(false);
+  const [groupInfo,setGroupInfo]=useState(false);
+  const [groupSettings,setGroupSettings]=useState<Record<number,GroupSettings>>({});
+  const [newMember,setNewMember]=useState('');
   const [thread,setThread] = useState<number|null>(null);
   const [replies,setReplies] = useState<Record<number,{id:number;body:string;replyTo?:number;reaction?:string}[]>>({});
   const [replyText,setReplyText] = useState('');
@@ -32,8 +37,12 @@ export function DirectMessagesDialog({ onClose, premiumMessaging = false }: { on
   const [drafts, setDrafts] = useState<{id:number; recipient:string; body:string; group:boolean; members:string}[]>([]);
   const [editing, setEditing] = useState<number|null>(null);
   const currentThread = drafts.find(d=>d.id===thread);
+  const settings=thread===null?defaultGroup:groupSettings[thread]??defaultGroup;
+  function patchGroup(patch:Partial<GroupSettings>){if(thread===null)return;setGroupSettings(old=>({...old,[thread]:{...(old[thread]??defaultGroup),...patch}}));}
+  const proposedMembers=Array.from(new Set((currentThread?.members??'').split(',').map(v=>v.trim().replace(/^@/, '').toLowerCase()).filter(Boolean)));
+  function changeMembers(next:string[]){if(thread===null)return;setDrafts(old=>old.map(d=>d.id===thread?{...d,members:next.join(', ')}:d));patchGroup({admins:settings.admins.filter(a=>next.includes(a))});}
   const threadMessages = thread===null?[]:replies[thread]??[];
-  function openThread(id:number){setThread(id);setReplyText('');setReplyTo(undefined);setEditReply(null);setAttachmentMenu(false);}
+  function openThread(id:number){setThread(id);setGroupInfo(false);setNewMember('');setReplyText('');setReplyTo(undefined);setEditReply(null);setAttachmentMenu(false);}
   function updateThread(fn:(items:typeof threadMessages)=>typeof threadMessages){if(thread===null)return;setReplies(old=>({...old,[thread]:fn(old[thread]??[])}));}
   function addReply(){if(!replyText.trim())return;const body=replyText.trim();updateThread(items=>editReply===null?[...items,{id:Date.now(),body,replyTo}]:items.map(m=>m.id===editReply?{...m,body}:m));setReplyText('');setReplyTo(undefined);setEditReply(null);}
   const visibleDrafts = drafts.filter(d => (filter === 'All' || (filter === 'Groups' && d.group)) && (d.recipient+' '+d.body).toLowerCase().includes(search.trim().toLowerCase()));
@@ -45,9 +54,23 @@ export function DirectMessagesDialog({ onClose, premiumMessaging = false }: { on
     <ReaderDialog title={currentThread ? currentThread.recipient : privacy ? 'Messaging privacy' : compose ? 'New message' : 'Messages'} onClose={onClose}>
       <View style={{ gap: 12 }}>
         <Text style={{ ...typography.caption, color: palette.muted }}>Messaging preview · Delivery is not connected.</Text>
-        {currentThread ? <>
+        {currentThread && currentThread.group && groupInfo ? <ScrollView style={{maxHeight:440}} contentContainerStyle={{gap:12}} keyboardShouldPersistTaps="handled">
+          <Pressable onPress={()=>setGroupInfo(false)}><Text style={{color:palette.green}}>‹ Back to conversation</Text></Pressable>
+          <Text style={{...typography.heading,color:palette.forest}}>Group information</Text>
+          <Text style={{color:palette.muted}}>Private invitation-only group draft · You are the proposed owner</Text>
+          <TextInput accessibilityLabel="Group description" placeholder="Group description" placeholderTextColor={palette.muted} value={settings.description} onChangeText={description=>patchGroup({description})} multiline maxLength={500} style={inputStyle}/>
+          <Text style={{...typography.heading,color:palette.forest}}>Proposed members ({proposedMembers.length})</Text>
+          {proposedMembers.map(name=><View key={name} style={{padding:10,backgroundColor:palette.sage,borderRadius:10,gap:6}}><Text style={{color:palette.forest}}>@{name} · {settings.admins.includes(name)?'Admin':'Member'}</Text><View style={{flexDirection:'row',gap:12}}><Pressable onPress={()=>patchGroup({admins:settings.admins.includes(name)?settings.admins.filter(a=>a!==name):[...settings.admins,name]})}><Text style={{color:palette.green}}>{settings.admins.includes(name)?'Remove admin':'Make admin'}</Text></Pressable><Pressable onPress={()=>changeMembers(proposedMembers.filter(n=>n!==name))}><Text style={{color:palette.danger}}>Remove member</Text></Pressable></View></View>)}
+          <View style={{flexDirection:'row',gap:8}}><TextInput accessibilityLabel="Proposed member username" placeholder="Username" placeholderTextColor={palette.muted} value={newMember} onChangeText={setNewMember} autoCapitalize="none" maxLength={80} style={[inputStyle,{flex:1}]}/><Pressable onPress={()=>{const name=newMember.trim().replace(/^@/,'').toLowerCase();if(/^[a-z0-9_.-]+$/.test(name)&&!proposedMembers.includes(name)){changeMembers([...proposedMembers,name]);setNewMember('')}}}><Text style={{color:palette.green,padding:12}}>Add</Text></Pressable></View>
+          <Text style={{...typography.heading,color:palette.forest}}>Permissions</Text>
+          {(['posting','invitations'] as const).map(key=><View key={key} style={{gap:6}}><Text style={{color:palette.forest}}>{key==='posting'?'Who can send messages?':'Who can invite members?'}</Text><View style={{flexDirection:'row',gap:8}}>{(['Everyone','Admins'] as const).map(v=><Pressable key={v} accessibilityRole="radio" accessibilityState={{checked:settings[key]===v}} onPress={()=>patchGroup({[key]:v})} style={{padding:10,borderRadius:10,backgroundColor:settings[key]===v?palette.greenFill:palette.sage}}><Text style={{color:settings[key]===v?'#FFFFFF':palette.forest}}>{v}</Text></Pressable>)}</View></View>)}
+          <Pressable accessibilityRole="switch" accessibilityState={{checked:settings.muted}} onPress={()=>patchGroup({muted:!settings.muted})}><Text style={{color:palette.green}}>Mute group: {settings.muted?'On':'Off'}</Text></Pressable>
+          <Text style={{...typography.caption,color:palette.muted}}>Session preview only. Members are not invited, roles are not verified and permissions are not enforced. Free text-only; premium image sharing; no audio.</Text>
+        </ScrollView> : currentThread ? <>
           <Pressable accessibilityRole="button" onPress={()=>setThread(null)}><Text style={{color:palette.green}}>‹ Back to inbox</Text></Pressable>
           <Text style={{...typography.caption,color:palette.muted}}>{currentThread.group?'Group':'Direct'} · Private session preview · Nothing sent</Text>
+          {currentThread.group&&<Pressable onPress={()=>setGroupInfo(true)}><Text style={{color:palette.green}}>Group information · Members & permissions</Text></Pressable>}
+          {currentThread.group&&threadMessages.some(m=>m.id===settings.pinned)&&<View style={{backgroundColor:palette.sage,padding:10,borderRadius:10}}><Text style={{color:palette.green}}>Pinned draft</Text><Text numberOfLines={2} style={{color:palette.forest}}>{threadMessages.find(m=>m.id===settings.pinned)?.body}</Text></View>}
           <ScrollView style={{maxHeight:260}} contentContainerStyle={{gap:10,paddingVertical:8}} keyboardShouldPersistTaps="handled">
             <View style={{alignSelf:'flex-end',maxWidth:'90%',backgroundColor:palette.sage,padding:12,borderRadius:14}}><Text style={{color:palette.forest}}>{currentThread.body}</Text><Text style={{color:palette.muted,fontSize:11}}>Original draft</Text></View>
             {threadMessages.map(m=><View key={m.id} style={{alignSelf:'flex-end',maxWidth:'95%',backgroundColor:palette.sage,padding:12,borderRadius:14,gap:6}}>
@@ -55,6 +78,7 @@ export function DirectMessagesDialog({ onClose, premiumMessaging = false }: { on
               <Text style={{color:palette.forest}}>{m.body}</Text>
               <Text style={{color:palette.muted,fontSize:11}}>Unsent draft {m.reaction??''}</Text>
               <View style={{flexDirection:'row',flexWrap:'wrap',gap:12}}>
+                {currentThread.group&&<Pressable onPress={()=>patchGroup({pinned:settings.pinned===m.id?undefined:m.id})}><Text style={{color:palette.green}}>{settings.pinned===m.id?"Unpin":"Pin"}</Text></Pressable>}
                 <Pressable onPress={()=>{setReplyTo(m.id);setEditReply(null);setReplyText('')}}><Text style={{color:palette.green}}>Reply</Text></Pressable>
                 <Pressable onPress={()=>{setEditReply(m.id);setReplyTo(undefined);setReplyText(m.body)}}><Text style={{color:palette.green}}>Edit</Text></Pressable>
                 <Pressable onPress={()=>{updateThread(items=>items.filter(x=>x.id!==m.id));if(editReply===m.id){setEditReply(null);setReplyText('')}if(replyTo===m.id)setReplyTo(undefined)}}><Text style={{color:palette.danger}}>Discard</Text></Pressable>
