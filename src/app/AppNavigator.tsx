@@ -1,3 +1,5 @@
+import { javaMode } from '../data/javaCloud';
+import { CloudWriterScreen } from '../features/writer/CloudWriterScreen';
 import { WriterHomeScreen } from '../features/writer/WriterHomeScreen';
 import { WriterBookEditorScreen } from '../features/writer/WriterBookEditorScreen';
 import {useEffect} from 'react';
@@ -82,6 +84,7 @@ function WriterNavigator() {
     <WriterTabs.Screen name="Workspace" component={WriterHomeScreen} options={{ tabBarIcon: tabIcon('create-outline') }} />
     <WriterTabs.Screen name="Local drafts" component={WriterBookEditorScreen} options={{ tabBarIcon: tabIcon('documents-outline') }} />
     <WriterTabs.Screen name="Manuscripts" component={WriterWorkspaceScreen} options={{ tabBarIcon: tabIcon('book-outline') }} />
+    {javaMode&&<WriterTabs.Screen name="Cloud drafts" component={CloudWriterScreen} options={{ tabBarIcon: tabIcon('cloud-outline') }} />}
     <WriterTabs.Screen name="Profile" component={ProfileScreen} options={{ tabBarIcon: tabIcon('person-outline') }} />
   </WriterTabs.Navigator>;
 }
