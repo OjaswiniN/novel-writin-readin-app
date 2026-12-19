@@ -300,22 +300,24 @@ const useStyles = createThemedStyles(({ palette }) => ({
   libraryEmptyText: { flex: 1 },
 }));
 
-type LocalGroup={id:string;name:string;description:string;visibility:'Public'|'Private';rules:string;moderators:string[]};
+type GroupPost={id:string;kind:'Discussion'|'Poll'|'Reading challenge';body:string;options:string[];pinned:boolean};
+type LocalGroup={id:string;name:string;description:string;visibility:'Public'|'Private';rules:string;moderators:string[];posts?:GroupPost[]};
 function CommunityGroups({account,premium}:{account:string;premium:boolean}){
  const styles=useStyles();const {palette}=useAppTheme();
  const key='@taleo/community-drafts/'+encodeURIComponent(account);
  const [groups,setGroups]=useState<LocalGroup[]>([]);const [ready,setReady]=useState(false);
- const [draft,setDraft]=useState<LocalGroup|null>(null);const [moderator,setModerator]=useState('');const [error,setError]=useState('');const [busy,setBusy]=useState(false);
+ const [draft,setDraft]=useState<LocalGroup|null>(null);const [moderator,setModerator]=useState('');const [groupTab,setGroupTab]=useState('Settings');const [postKind,setPostKind]=useState<GroupPost['kind']>('Discussion');const [postBody,setPostBody]=useState('');const [pollOptions,setPollOptions]=useState('');const [error,setError]=useState('');const [busy,setBusy]=useState(false);
  useEffect(()=>{let active=true;setReady(false);setGroups([]);setDraft(null);if(account)AsyncStorage.getItem(key).then(raw=>{if(active){setGroups(raw?JSON.parse(raw):[]);setReady(true)}}).catch(()=>{if(active)setError('Could not load group drafts.')});return()=>{active=false}},[key,account]);
  async function save(){if(!draft||busy||!ready)return;const name=draft.name.trim();if(!name){setError('Enter a group name.');return}const existing=groups.some(g=>g.id===draft.id);if(!existing&&groups.length>=(premium?10:1)){setError('Group limit reached.');return}setBusy(true);try{const next=[...groups.filter(g=>g.id!==draft.id),{...draft,name}];await AsyncStorage.setItem(key,JSON.stringify(next));setGroups(next);setDraft(null);setError('')}catch{setError('Could not save group draft.')}finally{setBusy(false)}}
  const inputStyle={borderWidth:1,borderColor:palette.line,borderRadius:10,padding:12,color:palette.forest,backgroundColor:palette.panel};
  return <View style={styles.section}>
  <Text style={styles.count}>Your communities</Text><Text style={styles.body}>Create and configure local group drafts. Publishing and member management require the community service.</Text>
  {!account?<Text style={styles.body}>Add a username before creating a group draft.</Text>:null}
- <ProfileButton label="Create group" icon="add-circle-outline" primary onPress={ready&&!busy&&groups.length<(premium?10:1)?()=>{setError('');setModerator('');setDraft({id:Date.now().toString(),name:'',description:'',visibility:'Public',rules:'',moderators:[]})}:undefined}/>
+ <ProfileButton label="Create group" icon="add-circle-outline" primary onPress={ready&&!busy&&groups.length<(premium?10:1)?()=>{setError('');setModerator('');setGroupTab('Settings');setDraft({id:Date.now().toString(),name:'',description:'',visibility:'Public',rules:'',moderators:[]})}:undefined}/>
  <Text style={styles.body}>{groups.length} / {premium?10:1} group drafts</Text>
- {groups.map(g=><View key={g.id} style={[styles.libraryEmpty,{flexWrap:'wrap'}]}><Ionicons name="people-outline" size={24} color={palette.green}/><View style={{flex:1}}><Text style={styles.count}>{g.name}</Text><Text style={styles.body}>{g.visibility} · Owner · Draft</Text><Text style={styles.body}>{g.description}</Text></View><ProfileButton label="Manage" icon="settings-outline" onPress={()=>{setDraft({...g});setModerator('');setError('')}}/></View>)}
- {draft&&<View style={styles.section}><Text style={styles.count}>Group settings</Text>
+ {groups.map(g=><View key={g.id} style={[styles.libraryEmpty,{flexWrap:'wrap'}]}><Ionicons name="people-outline" size={24} color={palette.green}/><View style={{flex:1}}><Text style={styles.count}>{g.name}</Text><Text style={styles.body}>{g.visibility} · Owner · Draft</Text><Text style={styles.body}>{g.description}</Text></View><ProfileButton label="Manage" icon="settings-outline" onPress={()=>{setDraft({...g});setGroupTab('Feed');setPostBody('');setPollOptions('');setModerator('');setError('')}}/></View>)}
+ {draft&&<View style={styles.section}><Text style={styles.count}>{draft.name||'New community'}</Text><View style={styles.buttonRow}>{['Feed','Members','Challenges','Settings'].map(tab=><ProfileButton key={tab} label={tab} icon="ellipse-outline" primary={groupTab===tab} onPress={()=>setGroupTab(tab)}/>)}</View>{groupTab==='Settings'&&<>
+<Text style={styles.count}>Group settings</Text>
  <TextInput accessibilityLabel="Group name" placeholder="Group name" maxLength={80} value={draft.name} onChangeText={name=>setDraft({...draft,name})} style={inputStyle}/>
  <TextInput accessibilityLabel="Description" placeholder="Description" multiline maxLength={500} value={draft.description} onChangeText={description=>setDraft({...draft,description})} style={inputStyle}/>
  <View style={styles.buttonRow}>{(['Public','Private'] as const).map(visibility=><ProfileButton key={visibility} label={visibility} icon={visibility==='Public'?'globe-outline':'lock-closed-outline'} primary={draft.visibility===visibility} onPress={()=>setDraft({...draft,visibility})}/>)}</View>
@@ -324,7 +326,15 @@ function CommunityGroups({account,premium}:{account:string;premium:boolean}){
  {draft.moderators.map(m=><ProfileButton key={m} label={'Remove @'+m} icon="close-circle-outline" onPress={()=>setDraft({...draft,moderators:draft.moderators.filter(v=>v!==m)})}/>)}
  <TextInput accessibilityLabel="Moderator username" placeholder="Username" autoCapitalize="none" value={moderator} onChangeText={setModerator} style={inputStyle}/>
  <ProfileButton label="Add planned moderator" icon="person-add-outline" onPress={()=>{const m=moderator.trim().replace(/^@/,'');if(m&&/^[a-zA-Z0-9_.-]{1,40}$/.test(m)){setDraft({...draft,moderators:[...new Set([...draft.moderators,m])]});setModerator('')}}}/>
- <ProfileButton label={busy?'Saving…':'Save group draft'} icon="checkmark-outline" primary onPress={busy?undefined:()=>void save()}/><ProfileButton label="Cancel" icon="close-outline" onPress={busy?undefined:()=>setDraft(null)}/>
+ </>}{(groupTab==='Feed'||groupTab==='Challenges')&&<View style={styles.section}>
+<Text style={styles.body}>Private planning feed. Posts are not published.</Text>
+{(draft.posts??[]).filter(p=>groupTab==='Challenges'?p.kind==='Reading challenge':true).sort((a,b)=>Number(b.pinned)-Number(a.pinned)).map(p=><View key={p.id} style={styles.section}><Text style={styles.controlText}>{p.pinned?'Pinned · ':''}{p.kind}</Text><Text style={styles.body}>{p.body}</Text>{p.options.map((o,i)=><Text key={i} style={styles.body}>○ {o}</Text>)}<View style={styles.buttonRow}><ProfileButton label={p.pinned?'Unpin':'Pin'} icon="pin-outline" onPress={()=>setDraft({...draft,posts:(draft.posts??[]).map(v=>v.id===p.id?{...v,pinned:!v.pinned}:v)})}/><ProfileButton label="Remove" icon="trash-outline" onPress={()=>setDraft({...draft,posts:(draft.posts??[]).filter(v=>v.id!==p.id)})}/></View></View>)}
+<View style={styles.buttonRow}>{(['Discussion','Poll','Reading challenge'] as const).map(kind=><ProfileButton key={kind} label={kind} icon="create-outline" primary={postKind===kind} onPress={()=>setPostKind(kind)}/>)}</View>
+<TextInput style={inputStyle} multiline maxLength={2000} placeholder="Write a discussion, poll question or challenge" value={postBody} onChangeText={setPostBody}/>
+{postKind==='Poll'&&<TextInput style={inputStyle} multiline placeholder="One poll option per line" value={pollOptions} onChangeText={setPollOptions}/>}
+<ProfileButton label="Add post draft" icon="add-circle-outline" onPress={()=>{const body=postBody.trim();const options=postKind==='Poll'?[...new Set(pollOptions.split(/\n/).map(v=>v.trim()).filter(Boolean))].slice(0,8):[];if(!body||(postKind==='Poll'&&options.length<2)){setError('Enter a post and at least two distinct options for a poll.');return}setDraft({...draft,posts:[...(draft.posts??[]),{id:Date.now().toString(),kind:postKind,body,options,pinned:false}]});setPostBody('');setPollOptions('');setError('')}}/>
+</View>}{groupTab==='Members'&&<View style={styles.section}><Text style={styles.count}>Owner</Text><Text style={styles.body}>@{account}</Text><Text style={styles.count}>Planned moderators</Text>{draft.moderators.map(m=><Text key={m} style={styles.body}>@{m}</Text>)}<Text style={styles.body}>Member directory and approval requests require the community service.</Text><ProfileButton label="Manage moderator plans" icon="settings-outline" onPress={()=>setGroupTab('Settings')}/></View>}
+<ProfileButton label={busy?'Saving…':'Save group draft'} icon="checkmark-outline" primary onPress={busy?undefined:()=>void save()}/><ProfileButton label="Cancel" icon="close-outline" onPress={busy?undefined:()=>setDraft(null)}/>
  </View>}
  {!!error&&<Text accessibilityRole="alert" style={styles.body}>{error}</Text>}
  <Text style={styles.body}>Membership requests, public discovery, scheduled posts and analytics are not connected yet.</Text>
