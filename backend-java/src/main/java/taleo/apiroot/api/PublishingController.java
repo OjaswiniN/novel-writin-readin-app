@@ -74,6 +74,8 @@ class PublishingController {
     @Transactional
     Book publishBook(@AuthenticationPrincipal UUID owner,@PathVariable UUID id) {
         book(owner,id,true);
+        if("blocked".equals(jdbc.queryForObject("select moderation_state from books where id=?",String.class,id)))
+            throw error(HttpStatus.FORBIDDEN,"Book is blocked by moderation");
         if (!Boolean.TRUE.equals(jdbc.queryForObject(
             "select exists(select 1 from chapters where book_id=? and published_revision is not null)",Boolean.class,id)))
             throw error(HttpStatus.CONFLICT,"Publish at least one chapter first");
