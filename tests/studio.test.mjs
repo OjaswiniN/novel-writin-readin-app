@@ -42,17 +42,30 @@ test('author permissions, revision conflicts, independent publication and reader
     tags: [],
     category: 'Fiction',
     author: 'Sam',
-    chapters: [{ title: 'Fall', body: 'Secret' }],
+    chapters: [
+      {
+        title: 'Fall',
+        body: 'Secret',
+        font: 'Playfair',
+        size: 20,
+        spacing: 1.7,
+        marks: [{ start: 0, end: 6, attributes: { bold: true } }],
+      },
+    ],
   };
   const v1 = await post('save', { book }, token);
   assert.deepEqual(api.catalog(), []);
   assert.deepEqual(await post('works', {}, other), []);
   await post('save', { ...v1, book, publish: true }, other, 404);
   await post('revision', v1, other, 404);
+  const invalid = structuredClone(book);
+  invalid.chapters[0].marks[0].attributes = { unsupported: true };
+  await post('save', { ...v1, book: invalid }, token, 400);
   const v2 = await post('save', { ...v1, book, publish: true }, token);
   assert.equal(api.catalog()[0].chapters[0].body, 'Secret');
   await post('save', { ...v1, book }, token, 409);
   book.chapters[0].body = 'New private text';
+  assert.deepEqual(api.catalog()[0].chapters[0].marks, book.chapters[0].marks);
   const v3 = await post('save', { ...v2, book }, token);
   assert.equal(api.catalog()[0].chapters[0].body, 'Secret');
   assert.equal((await post('revision', v1, token)).chapters[0].body, 'Secret');

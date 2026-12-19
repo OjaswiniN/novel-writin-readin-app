@@ -7,6 +7,38 @@ const hash = (value) => createHash('sha256').update(value).digest('hex');
 const random = () => randomBytes(32).toString('hex');
 const attempts = new Map();
 
+function validChapter(c) {
+  if (typeof c?.title !== 'string' || typeof c.body !== 'string') return false;
+  if (c.font !== undefined && !['Serif', 'Playfair', 'Manrope', 'Mono'].includes(c.font)) return false;
+  if (c.size !== undefined && (!Number.isInteger(c.size) || c.size < 14 || c.size > 30)) return false;
+  if (c.spacing !== undefined && ![1.2, 1.5, 1.7, 2].includes(c.spacing)) return false;
+  if (c.marks === undefined) return true;
+  let last = 0;
+  return (
+    Array.isArray(c.marks) &&
+    c.marks.every((m) => {
+      if (
+        !Number.isInteger(m?.start) ||
+        !Number.isInteger(m.end) ||
+        m.start < last ||
+        m.end <= m.start ||
+        m.end > c.body.length + 1
+      )
+        return false;
+      last = m.end;
+      return (
+        m.attributes &&
+        typeof m.attributes === 'object' &&
+        Object.entries(m.attributes).every(([key, value]) => {
+          if (key === 'background') return value === '#ffe88f';
+          if (key === 'align') return ['center', 'right'].includes(value);
+          if (key === 'header') return Number.isInteger(value) && value >= 1 && value <= 6;
+          return ['bold', 'italic', 'strike', 'underline', 'blockquote'].includes(key) && value === true;
+        })
+      );
+    })
+  );
+}
 export function studio(db) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS accounts (name TEXT PRIMARY KEY, salt TEXT, digest BLOB);
@@ -158,7 +190,7 @@ export function studio(db) {
       !book.tags.every((x) => typeof x === 'string') ||
       !Array.isArray(book.chapters) ||
       book.chapters.length < 1 ||
-      !book.chapters.every((c) => typeof c?.title === 'string' && typeof c.body === 'string')
+      !book.chapters.every(validChapter)
     )
       return error(400, 'Invalid story');
     const publish = input.publish === true;
@@ -177,7 +209,14 @@ export function studio(db) {
       description,
       language,
       tags,
-      chapters: book.chapters.map(({ title, body }) => ({ title, body })),
+      chapters: book.chapters.map(({ title, body, font, size, spacing, marks }) => ({
+        title,
+        body,
+        font,
+        size,
+        spacing,
+        marks,
+      })),
     });
     db.exec('BEGIN IMMEDIATE');
     try {

@@ -1,3 +1,5 @@
+import { paragraphs } from '../writer/paragraphs';
+import type { Chapter } from '../../shared/types/domain';
 import { useState } from 'react';
 import { Modal, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -14,7 +16,12 @@ export function ReadingRoom({ book, close }: { book: Book; close: () => void }) 
     book.chapters?.length ? book.chapters : [{ title: book.title, body: book.description }]
   ).flatMap((chapter, i) => {
     const parts = chapter.body.match(/[\s\S]{1,1350}(?:\s+|$)|[\s\S]{1,1350}/gu) ?? [''];
-    return parts.map((body) => ({ title: chapter.title, body, chapter: i + 1 }));
+    let offset = 0;
+    return parts.map((body) => {
+      const start = offset;
+      offset += body.length;
+      return { title: chapter.title, body, chapter: chapter as Chapter, start };
+    });
   });
   const [position, setPosition] = useState(Math.min(book.position ?? 0, pages.length - 1));
   const [size, setSize] = useState(19);
@@ -61,17 +68,55 @@ export function ReadingRoom({ book, close }: { book: Book; close: () => void }) 
               {book.author} / {book.title}
             </Text>
             <Text style={[typography.display, { color: c.ink }]}>{page.title}</Text>
-            <Text
-              selectable
-              style={{
-                fontFamily: 'PlayfairDisplay_500Medium',
-                fontSize: size,
-                lineHeight: size * 1.8,
-                color: c.ink,
-              }}
-            >
-              {page.body}
-            </Text>
+            <View style={{ gap: 9 }}>
+              {paragraphs(page.chapter, page.start, page.body.length).map(({ runs, style }, i) => (
+                <Text
+                  key={i}
+                  selectable
+                  style={{
+                    fontFamily:
+                      page.chapter.font === 'Manrope'
+                        ? 'Manrope_400Regular'
+                        : page.chapter.font === 'Mono'
+                          ? 'monospace'
+                          : page.chapter.font === 'Serif'
+                            ? 'serif'
+                            : 'PlayfairDisplay_500Medium',
+                    fontSize: style.header ? size * 1.4 : size,
+                    lineHeight: size * (page.chapter.spacing ?? 1.8),
+                    color: c.ink,
+                    textAlign:
+                      style.align === 'center' ? 'center' : style.align === 'right' ? 'right' : 'left',
+                    fontWeight: style.header ? 'bold' : 'normal',
+                    fontStyle: style.blockquote ? 'italic' : 'normal',
+                    ...(style.blockquote
+                      ? { borderLeftWidth: 3, borderLeftColor: c.accent, paddingLeft: 14 }
+                      : {}),
+                  }}
+                >
+                  {runs.map(({ text, style: mark }, j) => (
+                    <Text
+                      key={j}
+                      style={{
+                        ...(mark.bold ? { fontWeight: 'bold' as const } : {}),
+                        ...(mark.italic ? { fontStyle: 'italic' as const } : {}),
+                        textDecorationLine:
+                          mark.underline && mark.strike
+                            ? 'underline line-through'
+                            : mark.underline
+                              ? 'underline'
+                              : mark.strike
+                                ? 'line-through'
+                                : 'none',
+                        ...(mark.background ? { backgroundColor: '#ffe88f', color: '#271842' } : {}),
+                      }}
+                    >
+                      {text}
+                    </Text>
+                  ))}
+                </Text>
+              ))}
+            </View>
           </ScrollView>
           {!!error && <Text style={{ color: c.ink }}>{error}</Text>}
           <View style={{ height: 4, backgroundColor: c.border }}>

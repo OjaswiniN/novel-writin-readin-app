@@ -1,3 +1,5 @@
+import { ExportWord } from './ExportWord';
+import { Paper } from './Paper';
 import { ImportChapter } from './ImportChapter';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Text, View, Pressable, Share, Platform, useWindowDimensions } from 'react-native';
@@ -26,6 +28,7 @@ function blank(author: string): Work {
   };
 }
 export function WriterHomeScreen() {
+  const wide=useWindowDimensions().width>=880;
   const { cloud, readerProfile, setActiveMode, books } = useApp();
   const { colors: c } = useAppTheme();
   const [items, setItems] = useState<Work[]>([]);
@@ -58,7 +61,14 @@ export function WriterHomeScreen() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: c.background }} edges={['top', 'left', 'right']}>
       <Screen>
-        <View style={{ alignSelf: 'center', maxWidth: 960, width: '100%', gap: 20 }}>
+        <View
+          style={{
+            alignSelf: 'center',
+            maxWidth: draft ? 1220 : 960,
+            width: '100%',
+            gap: draft && !wide ? 11 : 20,
+          }}
+        >
           {draft && token ? (
             <Manuscript
               initial={draft}
@@ -149,11 +159,14 @@ function Manuscript({ initial, token, done }: { initial: Work; token: string; do
   const { colors: c } = useAppTheme();
   const wide = useWindowDimensions().width >= 880;
   const [book, setBook] = useState(initial);
+  const [outline, setOutline] = useState(false);
+  const [focus, setFocus] = useState(false);
+  const [generation, setGeneration] = useState(0);
   const [index, setIndex] = useState(0);
   const [status, setStatus] = useState(initial.version ? 'Saved' : 'New draft');
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState(false);
-  const [meta, setMeta] = useState(!initial.version);
+  const [meta, setMeta] = useState(wide && !initial.version);
   const [dirty, setDirty] = useState(false);
   const [revision, setRevision] = useState<number>();
   const locked = useRef(false);
@@ -216,6 +229,7 @@ function Manuscript({ initial, token, done }: { initial: Work; token: string; do
     try {
       const old = await call<Work>('revision', { id: book.id, version }, token);
       change({ ...old, id: book.id, published: book.published, version: book.version });
+      setGeneration((n) => n + 1);
       setIndex(0);
       setRevision(undefined);
     } catch (e) {
@@ -244,16 +258,57 @@ function Manuscript({ initial, token, done }: { initial: Work; token: string; do
   return (
     <>
       <View style={[row, { justifyContent: 'space-between' }]}>
-        <Button label="Studio" secondary disabled={dirty || busy} onPress={done} />
-        <Text accessibilityLiveRegion="polite" style={[typography.caption, text, { flexShrink: 1 }]}>
-          {status} · v{book.version}
-        </Text>
-        {dirty && !busy && status.startsWith('Error') && (
-          <Button secondary label="Discard unsaved changes" onPress={done} />
+        <View style={row}>
+          <Button label="Studio" secondary disabled={dirty || busy} onPress={done} />
+          {wide && (
+            <Button
+              label={focus ? 'Show outline' : 'Focus mode'}
+              secondary
+              onPress={() => setFocus(!focus)}
+            />
+          )}
+        </View>
+        {wide && (
+          <Text accessibilityLiveRegion="polite" style={[typography.caption, text, { flexShrink: 1 }]}>
+            {status} · v{book.version}
+          </Text>
         )}
-        <Button secondary disabled={busy} label="Save draft" onPress={() => void save()} />
-        <Button disabled={busy} label="Publish" onPress={() => setConfirm(true)} />
+        <View style={row}>
+          <Button
+            secondary
+            disabled={busy}
+            label={wide ? 'Save draft' : 'Save'}
+            onPress={() => void save()}
+          />
+          <Button disabled={busy} label="Publish" onPress={() => setConfirm(true)} />
+        </View>
       </View>
+      {dirty && !busy && status.startsWith('Error') && (
+        <Button secondary label="Discard unsaved changes" onPress={done} />
+      )}
+      {!wide && (
+        <View style={[row, { justifyContent: 'space-between' }]}>
+          <Button
+            secondary
+            label={outline ? 'Hide outline' : 'Chapters · ' + (index + 1) + ' / ' + book.chapters.length}
+            onPress={() => setOutline(!outline)}
+          />
+          <Text
+            accessibilityLiveRegion="polite"
+            style={[typography.caption, { color: c.muted, flexShrink: 1 }]}
+          >
+            {status} · v{book.version}
+          </Text>
+        </View>
+      )}
+      {!wide && !outline && (
+        <Field
+          label="Story title"
+          value={book.title}
+          placeholder="Untitled story"
+          onChangeText={(title) => change({ title })}
+        />
+      )}
       {confirm && (
         <View style={{ gap: 10, padding: 16, backgroundColor: c.accentSoft, borderRadius: 14 }}>
           <Text style={text}>
@@ -266,59 +321,102 @@ function Manuscript({ initial, token, done }: { initial: Work; token: string; do
         </View>
       )}
       <View style={{ flexDirection: wide ? 'row' : 'column', gap: 22 }}>
-        <View style={{ width: wide ? 260 : '100%', gap: 12 }}>
-          <Button secondary label={meta ? 'Hide details' : 'Story details'} onPress={() => setMeta(!meta)} />
-          {meta && (
-            <>
-              {(['title', 'author', 'description', 'category', 'language'] as const).map((key, i) => (
-                <Field
-                  key={key}
-                  label={['Story title', 'Pen name', 'Synopsis', 'Category', 'Language'][i]!}
-                  value={book[key]}
-                  multiline={key === 'description'}
-                  onChangeText={(value) => change({ [key]: value })}
-                />
-              ))}
-              <Field
-                label="Tags"
-                value={book.tags.join(',')}
-                onChangeText={(value) => change({ tags: value.split(',') })}
-              />
-            </>
-          )}
-          <View style={row}>
-            {book.chapters.map((ch, i) => (
-              <Button key={i} secondary={index !== i} label={String(i + 1)} onPress={() => setIndex(i)} />
-            ))}
+        {((wide && !focus) || (!wide && outline)) && (
+          <View style={{ width: wide ? 245 : '100%', gap: 12 }}>
+            <Field
+              label="Story title"
+              value={book.title}
+              placeholder="Untitled story"
+              onChangeText={(title) => change({ title })}
+            />
             <Button
               secondary
-              label="+ Chapter"
-              onPress={() => {
-                change({
-                  chapters: [...book.chapters, { title: 'Chapter ' + (book.chapters.length + 1), body: '' }],
-                });
-                setIndex(book.chapters.length);
-              }}
+              label={meta ? 'Hide details' : 'Story details'}
+              onPress={() => setMeta(!meta)}
             />
+            {meta && (
+              <>
+                {(['author', 'description', 'category', 'language'] as const).map((key, i) => (
+                  <Field
+                    key={key}
+                    label={['Pen name', 'Synopsis', 'Category', 'Language'][i]!}
+                    value={book[key]}
+                    multiline={key === 'description'}
+                    onChangeText={(value) => change({ [key]: value })}
+                  />
+                ))}
+                <Field
+                  label="Tags"
+                  value={book.tags.join(',')}
+                  onChangeText={(value) => change({ tags: value.split(',') })}
+                />
+              </>
+            )}
+            <View style={{ gap: 6, marginTop: 10 }}>
+              <Text style={[typography.caption, { color: c.muted, letterSpacing: 1.3, marginBottom: 6 }]}>
+                CHAPTERS
+              </Text>
+              {book.chapters.map((ch, i) => (
+                <Pressable
+                  key={i}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: index === i }}
+                  onPress={() => {
+                    setIndex(i);
+                    setOutline(false);
+                  }}
+                  style={[
+                    row,
+                    {
+                      padding: 12,
+                      backgroundColor: index === i ? c.accentSoft : c.surface,
+                      borderRadius: 10,
+                    },
+                  ]}
+                >
+                  <Text style={[typography.caption, { color: c.accent }]}>
+                    {String(i + 1).padStart(2, '0')}
+                  </Text>
+                  <Text numberOfLines={1} style={[typography.caption, { color: c.ink, flex: 1 }]}>
+                    {ch.title || 'Untitled'}
+                  </Text>
+                </Pressable>
+              ))}
+              <Button
+                secondary
+                label="+ Chapter"
+                onPress={() => {
+                  change({
+                    chapters: [
+                      ...book.chapters,
+                      { title: 'Chapter ' + (book.chapters.length + 1), body: '' },
+                    ],
+                  });
+                  setIndex(book.chapters.length);
+                  setOutline(false);
+                }}
+              />
+            </View>
           </View>
-        </View>
-        <View style={{ flex: wide ? 1 : undefined, gap: 12 }}>
-          <Field label="Chapter title" value={chapter.title} onChangeText={(title) => edit({ title })} />
-          <Field
-            multiline
-            label="Manuscript"
-            placeholder="Start with a moment you can’t forget…"
-            value={chapter.body}
-            style={{ minHeight: wide ? 420 : 260, textAlignVertical: 'top', fontSize: 18, lineHeight: 31 }}
-            onChangeText={(body) => edit({ body })}
-          />
+        )}
+        <View
+          style={{
+            flex: wide ? 1 : undefined,
+            minWidth: 0,
+            gap: 12,
+            maxWidth: focus && wide ? 900 : undefined,
+            marginHorizontal: focus && wide ? 'auto' : 0,
+          }}
+        >
+          <Paper key={generation + '-' + index} chapter={chapter} edit={edit} />
           <Text style={[typography.caption, { color: c.muted }]}>
-            {chapter.body.match(/\S+/g)?.length || 0} words
+            {chapter.body.match(/\S+/g)?.length || 0} words · {chapter.body.length} characters
           </Text>
-          <ImportChapter
-            onImport={(value) => edit({ body: chapter.body ? chapter.body + '\n\n' + value : value })}
-          />
           <View style={row}>
+            <ImportChapter
+              onImport={(value) => edit({ body: chapter.body ? chapter.body + '\n\n' + value : value })}
+            />
+            <ExportWord book={book} />
             <Button secondary label="Export text" onPress={backup} />
             {book.version > 1 && (
               <Button

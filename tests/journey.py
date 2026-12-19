@@ -39,11 +39,26 @@ with sync_playwright() as p:
         field("Story title", "The Last Gate")
         field("Pen name", "Mira")
         field("Manuscript", "The gate creaked open.")
+        editor = t.get_by_label("Manuscript", exact=True)
+        editor.press("Control+a")
+        t.get_by_label("Bold", exact=True).click()
+        t.get_by_label("Chapter font", exact=True).select_option("Manrope")
+        t.locator(".ql-editor strong").wait_for()
         click("+ Chapter")
         field("Manuscript", "Beyond it, the sea.")
         click("Save draft")
         t.get_by_text("Saved privately", exact=False).wait_for()
         print("private draft saved")
+        click("Studio")
+        click("The Last Gate")
+        t.locator(".ql-editor strong").wait_for()
+        assert t.get_by_label("Chapter font").input_value() == "Manrope"
+        with t.expect_download() as download:
+            click("Export Word")
+        import zipfile
+        with zipfile.ZipFile(download.value.path()) as document:
+            body = document.read("word/document.xml")
+            assert b"The gate creaked open." in body and b"<w:b" in body
 
         click("Publish")
         click("Publish publicly")

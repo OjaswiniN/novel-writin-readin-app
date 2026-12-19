@@ -53,3 +53,11 @@ Before a public launch, provide backups and restore drills, HTTPS, operational q
 Slide one features a story by default. For a paid book placement, agree on the campaign and price with the author or publisher first. Set EXPO_PUBLIC_SPONSOR_NAME and EXPO_PUBLIC_SPONSOR_BOOK_ID (the public- prefixed ID from the catalog) at build time, then rebuild. A matching published book displays a Sponsored label with the sponsor name and opens its preview. Remove both values and rebuild at the end of the campaign. No tracking, billing, third-party ads or automatic income are enabled.
 
 Slides advance every 8.5 seconds. Reduced-motion users can advance manually. Search and tags are in Explore. View all opens the full discovery list.
+
+## Document editing
+
+[Wide layout](studio.png) · [Phone web layout](studio-phone.png)
+
+At 880 pixels and up, the studio shows a chapter outline and a focus toggle. Smaller screens use a collapsible chapter list. In phone browsers, tap Aa to change the chapter font, size and line spacing, then tap the checkmark to return to the formatting strip. Swipe the strip for more tools. Native text fields have chapter typography controls. Selection formatting and Word export currently require a browser.
+
+The editor stores plain chapter text and a list of formatted ranges. Offsets are UTF-16 indices. The terminal newline carries paragraph attributes and is implicit in plain text. The server validates the supported attributes, range bounds and ordering before saving. The reader renders styled text while retaining the reader’s preferred display size. DOCX export uses the selected chapter typography and inline formatting. Import still extracts plain text. Available fonts in Word depend on the device.

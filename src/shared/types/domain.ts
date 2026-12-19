@@ -1,9 +1,18 @@
 export type AppMode = 'READER' | 'WRITER';
 
+export type Mark = { start: number; end: number; attributes: Record<string, unknown> };
+export type Chapter = {
+  title: string;
+  body: string;
+  font?: 'Serif' | 'Playfair' | 'Manrope' | 'Mono';
+  size?: number;
+  spacing?: number;
+  marks?: Mark[];
+};
 export type Book = {
-  planning?:Record<string,string>;
-  deviceOwner?:string;
-  chapters?: { title: string; body: string }[];
+  planning?: Record<string, string>;
+  deviceOwner?: string;
+  chapters?: Chapter[];
   position?: number;
   id: string;
   title: string;
@@ -48,7 +57,12 @@ export type ReaderProfile = {
 export function normalizeProfileLink(value: string) {
   try {
     const url = new URL(value.trim());
-    if (!url.hostname || (url.protocol !== 'http:' && url.protocol !== 'https:') || url.username || url.password) {
+    if (
+      !url.hostname ||
+      (url.protocol !== 'http:' && url.protocol !== 'https:') ||
+      url.username ||
+      url.password
+    ) {
       return null;
     }
     return url.href;

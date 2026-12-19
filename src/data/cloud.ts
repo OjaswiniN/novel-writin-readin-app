@@ -6,7 +6,7 @@ export type Work = Book & {
   version: number;
   published: number | null;
   language: string;
-  chapters: { title: string; body: string }[];
+  chapters: NonNullable<Book['chapters']>;
 };
 type Shelf = Record<string, Partial<Book>>;
 type Session = { id: string; name: string; token: string };
