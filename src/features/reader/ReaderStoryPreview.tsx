@@ -1,3 +1,5 @@
+import { javaMode, isServerBook } from '../../data/javaCloud';
+import { LiveReadingRoom } from './LiveReadingRoom';
 import { useState, useEffect } from 'react';
 import { useApp } from '../../app/AppProvider';
 import { CloudAccount } from '../profile/CloudAccount';
@@ -77,7 +79,7 @@ export function StoryDetails({ book, onClose }: { book: Book; onClose: () => voi
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const saved = cloud.shelf[book.id]?.saved;
-  const managed = /^(story|sample|public)-/.test(book.id);
+  const managed = javaMode ? isServerBook(book.id) : /^(story|sample|public)-/.test(book.id);
   useEffect(() => {
     if (!pending || !cloud.session) return;
     setPending(false);
@@ -86,7 +88,7 @@ export function StoryDetails({ book, onClose }: { book: Book; onClose: () => voi
         .record(book, { saved: true, savedAt: Date.now() })
         .catch(() => setError('Could not save. Sign in again or retry.'));
   }, [pending, cloud.session, saved, book, cloud]);
-  if (reading) return <ReadingRoom book={book} close={() => setReading(false)} />;
+  if (reading) return javaMode&&isServerBook(book.id)? <LiveReadingRoom book={book} close={()=>setReading(false)}/>: <ReadingRoom book={book} close={() => setReading(false)} />;
   const category = book.category.trim();
   const description = book.description.trim();
 
@@ -128,7 +130,7 @@ export function StoryDetails({ book, onClose }: { book: Book; onClose: () => voi
               </View>
             )}
             <View style={row}>
-              {book.chapters?.length || description ? (
+              {managed&&javaMode || book.chapters?.length || description ? (
                 <Button
                   label={book.progress && book.progress < 100 ? 'Resume reading' : 'Read now'}
                   onPress={() => setReading(true)}
