@@ -1,7 +1,8 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { paragraphs } from '../writer/paragraphs';
 import type { Chapter } from '../../shared/types/domain';
-import { useState } from 'react';
-import { Modal, ScrollView, Text, View, Pressable } from 'react-native';
+import { useState, useEffect } from 'react';
+import { Modal, ScrollView, Text, View, Pressable, TextInput } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useApp } from '../../app/AppProvider';
 import type { Book } from '../../shared/types/domain';
@@ -23,6 +24,16 @@ export function ReadingRoom({ book, close }: { book: Book; close: () => void }) 
   function ReaderButton({label,onPress,disabled=false,secondary=false}:{label:string;onPress:()=>void;disabled?:boolean;secondary?:boolean}){
     return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={{minHeight:44,justifyContent:'center',paddingHorizontal:12,borderRadius:10,backgroundColor:secondary?'transparent':c.accent,opacity:disabled?0.35:1}}><Text style={{color:secondary?c.ink:paper==='Midnight'?'#181923':'#FFFFFF',fontSize:13,fontWeight:'600'}}>{label}</Text></Pressable>
   }
+  const [tools,setTools]=useState(false);
+  const [focus,setFocus]=useState(false);
+  const [query,setQuery]=useState('');
+  const [tool,setTool]=useState('Search');
+  const [marks,setMarks]=useState<number[]>([]);
+  const [markError,setMarkError]=useState('');
+  const [marksReady,setMarksReady]=useState(false);
+  const markKey='@taleo/reader-bookmarks/'+(cloud.session?.id??'local')+'/'+book.id;
+  useEffect(()=>{let active=true;setMarksReady(false);setMarks([]);AsyncStorage.getItem(markKey).then(raw=>{if(active){const v=JSON.parse(raw??'[]');setMarks(Array.isArray(v)?v.filter(n=>Number.isInteger(n)&&n>=0):[]);setMarksReady(true)}}).catch(()=>{if(active)setMarkError('Bookmarks could not load.')});return()=>{active=false}},[markKey]);
+  async function toggleMark(n:number){if(!marksReady)return;const next=marks.includes(n)?marks.filter(x=>x!==n):[...marks,n];setMarksReady(false);try{await AsyncStorage.setItem(markKey,JSON.stringify(next));setMarks(next);setMarkError('')}catch{setMarkError('Bookmark could not save.')}finally{setMarksReady(true)}}
   const pages = (
     book.chapters?.length ? book.chapters : [{ title: book.title, body: book.description }]
   ).flatMap((chapter, i) => {
@@ -64,7 +75,7 @@ export function ReadingRoom({ book, close }: { book: Book; close: () => void }) 
     <Modal onRequestClose={() => void go(position, true)}>
       <SafeAreaView style={{ flex: 1, backgroundColor: c.surface }}>
         <View style={{ flex: 1, maxWidth: 720, alignSelf: 'center', width: '100%', padding: 20, gap: 12 }}>
-          <View style={[row, { justifyContent: 'space-between' }]}>
+          {focus?<ReaderButton secondary label="Exit focus" onPress={()=>setFocus(false)}/>:<View style={[row, { justifyContent: 'space-between',flexWrap:'wrap' }]}>
             <ReaderButton secondary label="Close" onPress={() => (error ? close() : void go(position, true))} />
             <View style={row}>
               <ReaderButton secondary label="Contents" onPress={()=>setContents(!contents)} />
@@ -73,6 +84,17 @@ export function ReadingRoom({ book, close }: { book: Book; close: () => void }) 
               <ReaderButton secondary label="A+" onPress={() => setSize(Math.min(31, size + 2))} />
             </View>
           </View>
+          }
+          {!focus&&<View style={{flexDirection:'row',flexWrap:'wrap',justifyContent:'center',gap:4}}>
+            <ReaderButton secondary label={marks.includes(position)?'Bookmarked':'Bookmark'} disabled={!marksReady} onPress={()=>void toggleMark(position)}/>
+            <ReaderButton secondary label="Reading tools" onPress={()=>setTools(!tools)}/>
+            <ReaderButton secondary label="Focus" onPress={()=>{setFocus(true);setTools(false);setSettings(false);setContents(false)}}/>
+          </View>}
+          {!!markError&&<Text style={{color:c.ink}}>{markError}</Text>}
+          {tools&&!focus&&<View style={{padding:12,borderRadius:12,borderWidth:1,borderColor:c.border,gap:8}}>
+            <View style={{flexDirection:'row',flexWrap:'wrap',gap:4}}>{['Search','Bookmarks','Ask the book','Dictionary','Translate','Recap','Characters','Listen','Transitions'].map(t=><ReaderButton key={t} secondary={tool!==t} label={t} onPress={()=>setTool(t)}/>)}</View>
+            {tool==='Search'?<><TextInput value={query} onChangeText={setQuery} placeholder="Find in book" placeholderTextColor={c.muted} style={{color:c.ink,borderWidth:1,borderColor:c.border,padding:10,borderRadius:8}}/><ScrollView style={{maxHeight:140}}>{query.trim().length>1&&pages.map((p,i)=>p.body.toLowerCase().includes(query.trim().toLowerCase())?<ReaderButton key={i} secondary label={p.title+' · Page '+(i+1)} onPress={()=>{setTools(false);void go(i)}}/>:null)}</ScrollView></>:tool==='Bookmarks'?<ScrollView style={{maxHeight:140}}>{marks.length?marks.filter(n=>n<pages.length).map(n=><ReaderButton key={n} secondary label={pages[n].title+' · Page '+(n+1)} onPress={()=>{setTools(false);void go(n)}}/>):<Text style={{color:c.muted}}>No bookmarks yet.</Text>}</ScrollView>:<><Text style={{color:c.ink,fontWeight:'600'}}>{tool}</Text><Text style={{color:c.muted}}>{tool==='Ask the book'?'Planned: answers limited to your reading position.':tool==='Transitions'?'Planned: page curl, slide, fade and continuous scroll.':tool==='Characters'?'Planned: spoiler-free character directory.':tool==='Recap'?'Planned: recap of previously read chapters.':'This service is not connected yet.'}</Text></>}
+          </View>}
           {settings&&<View style={{gap:10,padding:12,borderWidth:1,borderColor:c.border,borderRadius:14}}>
             {([{label:'Paper',values:['Original','White','Sepia','Lavender','Midnight'],selected:paper,change:setPaper},{label:'Font',values:['Original','Serif','Sans','Mono'],selected:font,change:setFont},{label:'Line spacing',values:['Original','Compact','Comfortable','Wide'],selected:line===0?'Original':line===1.4?'Compact':line===1.8?'Comfortable':'Wide',change:(v:string)=>setLine(v==='Original'?0:v==='Compact'?1.4:v==='Comfortable'?1.8:2.2)},{label:'Margins',values:['Narrow','Medium','Wide'],selected:margin===8?'Narrow':margin===24?'Medium':'Wide',change:(v:string)=>setMargin(v==='Narrow'?8:v==='Medium'?24:40)}]).map(group=><View key={group.label} style={{gap:6}}><Text style={{color:c.ink,fontWeight:'600'}}>{group.label}</Text><View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>{group.values.map(v=><Pressable key={v} accessibilityRole="button" accessibilityState={{selected:group.selected===v}} onPress={()=>group.change(v)} style={{padding:9,borderRadius:18,borderWidth:1,borderColor:group.selected===v?c.accent:c.border}}><Text style={{color:c.ink}}>{v}</Text></Pressable>)}</View></View>)}
           </View>}
@@ -135,6 +157,7 @@ export function ReadingRoom({ book, close }: { book: Book; close: () => void }) 
             </View>
           </ScrollView>
           {!!error && <Text style={{ color: c.ink }}>{error}</Text>}
+          <View style={{flexDirection:'row',gap:3,height:4}}>{pages.map((p,i)=>p.start===0?<View key={i} style={{flex:1,height:4,backgroundColor:i<=position?c.accent:c.border,borderRadius:2}}/>:null)}</View>
           <View style={{ height: 4, backgroundColor: c.border }}>
             <View
               style={{
