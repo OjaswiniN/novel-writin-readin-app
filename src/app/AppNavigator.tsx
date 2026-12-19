@@ -1,7 +1,9 @@
+import {useEffect} from 'react';
+import {CloudAccount} from '../features/profile/CloudAccount';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { ActivityIndicator, Platform, useWindowDimensions, Pressable, Text, View } from 'react-native';
+import { ScrollView,ActivityIndicator, Platform, useWindowDimensions, Pressable, Text, View } from 'react-native';
 import { useApp } from './AppProvider';
 import { ReaderHomeScreen } from '../features/reader/ReaderHomeScreen';
 import { LibraryScreen } from '../features/reader/LibraryScreen';
@@ -63,7 +65,7 @@ function useFooterOptions() {
 
 function ReaderNavigator() {
   const options = useFooterOptions();
-  return <ReaderTabs.Navigator screenOptions={options}>
+  return <ReaderTabs.Navigator initialRouteName={Platform.OS === 'web' && window.location.search === '?mode=library' ? 'Library' : 'Home'} screenOptions={options}>
     <ReaderTabs.Screen name="Home" component={ReaderHomeScreen} options={{ tabBarIcon: tabIcon('home-outline') }} />
     <ReaderTabs.Screen name="Explore" component={ExploreScreen} options={{ tabBarIcon: tabIcon('compass-outline') }} />
     <ReaderTabs.Screen name="Library" component={LibraryScreen} options={{ tabBarIcon: tabIcon('library-outline') }} />
@@ -79,6 +81,25 @@ function WriterNavigator() {
 export function AppNavigator() {
   const styles = useStyles();
   const { colors } = useAppTheme();
-  const { activeMode, loading } = useApp(); if (loading) return <View style={styles.loading}><ActivityIndicator color={colors.accent} /></View>; return <RootStack.Navigator screenOptions={{ headerShown: false }}>{activeMode === 'READER' ? <RootStack.Screen name="Reader" component={ReaderNavigator} /> : <RootStack.Screen name="Writer" component={WriterNavigator} />}</RootStack.Navigator>; }
+  const { activeMode, loading,cloud } = useApp();
+  const mode=Platform.OS==='web'?new URLSearchParams(window.location.search).get('mode'):null;
+  const entry=mode==='login'||mode==='signup'?mode:null;
+  const wide=useWindowDimensions().width>=880;
+  useEffect(()=>{
+    if(entry&&cloud.session)window.history.replaceState(null,'','/app.html');
+  },[entry,cloud.session]);
+  if(entry&&!cloud.session)return <ScrollView style={{backgroundColor:colors.background}} contentContainerStyle={{flexGrow:1,padding:wide?55:16,justifyContent:'center'}}>
+    <View style={{width:'100%',maxWidth:1000,alignSelf:'center',gap:wide?55:22,alignItems:'center',flexDirection:wide?'row':'column'}}>
+      <View style={{flex:wide?1:undefined,gap:18}}>
+        <Pressable accessibilityRole="link" onPress={()=>window.location.assign('/')}><Text style={{color:colors.accent,fontSize:26,fontFamily:'PlayfairDisplay_700Bold'}}>← Wrivo</Text></Pressable>
+        {wide&&<Text style={{color:colors.ink,fontFamily:'PlayfairDisplay_700Bold',fontSize:52,lineHeight:62}}>{entry==='signup'?'Give your stories a home.':'Pick up where you left off.'}</Text>}
+      </View>
+      <View style={{width:'100%',maxWidth:480,gap:20}}>
+        <CloudAccount open entry={entry}/>
+        <Pressable accessibilityRole="link" onPress={()=>window.location.assign('/app.html')}><Text style={{textAlign:'center',color:colors.accent,fontFamily:'Manrope_700Bold'}}>Continue as guest →</Text></Pressable>
+      </View>
+    </View>
+  </ScrollView>;
+  if (loading) return <View style={styles.loading}><ActivityIndicator color={colors.accent} /></View>; return <RootStack.Navigator screenOptions={{ headerShown: false }}>{activeMode === 'READER' ? <RootStack.Screen name="Reader" component={ReaderNavigator} /> : <RootStack.Screen name="Writer" component={WriterNavigator} />}</RootStack.Navigator>; }
 
 const useStyles = createThemedStyles(({ colors }) => ({ loading: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.background }, switcher: { marginRight: spacing.md, paddingVertical: spacing.sm, paddingHorizontal: spacing.md, borderRadius: 20, backgroundColor: colors.accentSoft }, switcherText: { color: colors.accent, fontFamily: platformFont, fontSize: 12, fontWeight: '700' } }));

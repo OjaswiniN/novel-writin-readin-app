@@ -12,6 +12,8 @@ with sync_playwright() as p:
         t.set_default_timeout(12000)
         t.on("pageerror", lambda e: errors.append(str(e)))
         t.goto(url)
+        t.get_by_role("heading", level=1).wait_for()
+        t.get_by_role("link", name="Start reading", exact=True).first.click()
         return t
 
     def click(s):

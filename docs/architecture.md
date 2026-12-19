@@ -61,3 +61,7 @@ Slides advance every 8.5 seconds. Reduced-motion users can advance manually. Sea
 At 880 pixels and up, the studio shows a chapter outline and a focus toggle. Smaller screens use a collapsible chapter list. In phone browsers, tap Aa to change the chapter font, size and line spacing, then tap the checkmark to return to the formatting strip. Swipe the strip for more tools. Native text fields have chapter typography controls. Selection formatting and Word export currently require a browser.
 
 The editor stores plain chapter text and a list of formatted ranges. Offsets are UTF-16 indices. The terminal newline carries paragraph attributes and is implicit in plain text. The server validates the supported attributes, range bounds and ordering before saving. The reader renders styled text while retaining the reader’s preferred display size. DOCX export uses the selected chapter typography and inline formatting. Import still extracts plain text. Available fonts in Word depend on the device.
+
+## Public web entry
+
+Run `npm run build:web` to export Expo and assemble the public site. Serve the resulting dist directory at the origin root. The static homepage at / links to /app.html for guest reading. The mode query parameter selects login, signup, write or library. Successful authentication replaces the account URL with /app.html. Native clients keep their existing navigation. Subscription copy describes future plans only.

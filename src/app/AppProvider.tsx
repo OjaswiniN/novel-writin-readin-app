@@ -138,7 +138,7 @@ export function AppProvider({ children }: PropsWithChildren) {
       loadReaderSettings(),
     ])
       .then(([, nextBooks, profile, settings]) => {
-        setMode('READER');
+        setMode(typeof window !== 'undefined' && window.location?.search === '?mode=write' ? 'WRITER' : 'READER');
         setBooks(nextBooks);
         setProfile(profile);
         currentSettings.current = settings;

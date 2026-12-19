@@ -8,7 +8,7 @@ import { useApp } from '../../app/AppProvider';
 import { useAppTheme } from '../../shared/design/AppTheme';
 import { Button, Field, row } from '../../shared/design/Controls';
 import { typography } from '../../shared/design/theme';
-export function CloudAccount({ open = false }: { open?: boolean }) {
+export function CloudAccount({ open = false, entry }: { open?: boolean; entry?: "login"|"signup" }) {
   const { cloud } = useApp();
   const { colors: c } = useAppTheme();
   const [name, setName] = useState(''),
@@ -16,7 +16,7 @@ export function CloudAccount({ open = false }: { open?: boolean }) {
     [error, setError] = useState('');
   const [busy, setBusy] = useState(false),
     [expanded, setExpanded] = useState(open);
-  const [create, setCreate] = useState(false);
+  const [create, setCreate] = useState(entry==='signup');
   const size = Array.from(password).length;
   const score = create && password ? meter.check(password, [name]).score : 0;
   const strength = size < 8 || score < 2 ? 'Weak' : score < 4 ? 'Fair' : 'Strong';
@@ -48,7 +48,7 @@ export function CloudAccount({ open = false }: { open?: boolean }) {
               borderWidth: 1,
               borderColor: c.border,
               borderRadius: 20,
-              padding: 16,
+              padding: entry?24:16,
             }
           : {}),
       }}
@@ -75,6 +75,7 @@ export function CloudAccount({ open = false }: { open?: boolean }) {
             secondary
             label={expanded ? 'Cancel' : 'Connect account'}
             onPress={() => {
+              if(entry){window.location.assign('/');return;}
               setExpanded(!expanded);
               setPassword('');
               setError('');
