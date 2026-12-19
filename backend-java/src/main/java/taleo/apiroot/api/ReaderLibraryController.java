@@ -16,9 +16,14 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @RequestMapping("/api/v1/reader")
 class ReaderLibraryController {
-    private static final int OFFLINE_LIMIT=3;
+    private final int offlineLimit;
     private final JdbcTemplate jdbc;
-    ReaderLibraryController(JdbcTemplate jdbc) {this.jdbc=jdbc;}
+    ReaderLibraryController(JdbcTemplate jdbc,
+        @org.springframework.beans.factory.annotation.Value("${taleo.reader.offline-limit:3}") int offlineLimit) {
+        if(offlineLimit<1 || offlineLimit>100) throw new IllegalArgumentException("Offline limit must be 1–100");
+        this.jdbc=jdbc;
+        this.offlineLimit=offlineLimit;
+    }
 
     record SavedBook(UUID bookId,String title,boolean available,OffsetDateTime addedAt) {}
     record ListInput(@NotBlank @Size(max=80) String name) {}
@@ -204,7 +209,7 @@ class ReaderLibraryController {
             select b.id,case when b.status='published' then b.title else null end,b.status='published',o.queued_at
             from offline_books o join books b on b.id=o.book_id where o.account_id=? order by o.queued_at desc,b.id
             """,ReaderLibraryController::mapSavedBook,owner);
-        return new OfflineQueue(OFFLINE_LIMIT,books);
+        return new OfflineQueue(offlineLimit,books);
     }
 
     @PutMapping("/offline/{book}")
@@ -214,7 +219,7 @@ class ReaderLibraryController {
         lockAccount(owner);
         availableBook(book);
         if(Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from offline_books where account_id=? and book_id=?)",Boolean.class,owner,book))) return;
-        if(jdbc.queryForObject("select count(*) from offline_books where account_id=?",Long.class,owner)>=OFFLINE_LIMIT)
+        if(jdbc.queryForObject("select count(*) from offline_books where account_id=?",Long.class,owner)>=offlineLimit)
             throw error(HttpStatus.CONFLICT,"Offline book limit reached");
         jdbc.update("insert into offline_books(account_id,book_id) values (?,?)",owner,book);
     }
