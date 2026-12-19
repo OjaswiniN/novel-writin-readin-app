@@ -67,13 +67,14 @@ class MessagingControllerTest {
         mvc.perform(post(groups+"/"+group+"/join").header("Authorization",b.auth())).andExpect(status().isOk());
         String chat=base+"/groups/"+group;
         String msg=field(mvc.perform(post(chat+"/messages").header("Authorization",a.auth()).contentType("application/json")
-            .content("{\"body\":\"Group hello\"}")).andExpect(status().isCreated()),"id");
+            .content(json.writeValueAsString(Map.of("body","Group hello @reader:"+b.handle())))).andExpect(status().isCreated()),"id");
         mvc.perform(get(chat+"/messages").header("Authorization",c.auth())).andExpect(status().isNotFound());
-        mvc.perform(get(chat+"/messages").header("Authorization",b.auth())).andExpect(jsonPath("$[0].body").value("Group hello"));
+        mvc.perform(get(chat+"/messages").header("Authorization",b.auth())).andExpect(jsonPath("$[0].body").value("Group hello @reader:"+b.handle()));
         mvc.perform(put(chat+"/pins/"+msg).header("Authorization",b.auth())).andExpect(status().isForbidden());
         mvc.perform(put(chat+"/pins/"+msg).header("Authorization",a.auth())).andExpect(status().isNoContent());
         mvc.perform(get(chat+"/pin").header("Authorization",b.auth())).andExpect(jsonPath("$.id").value(msg));
         mvc.perform(get(base+"/notifications?category=group_message").header("Authorization",b.auth())).andExpect(jsonPath("$.length()").value(1));
+        mvc.perform(get(base+"/notifications?category=mention").header("Authorization",b.auth())).andExpect(jsonPath("$.length()").value(1));
         mvc.perform(put(groups+"/"+group+"/mute").header("Authorization",b.auth()).contentType("application/json")
             .content("{\"muted\":true}")).andExpect(status().isNoContent());
         mvc.perform(post(chat+"/messages").header("Authorization",a.auth()).contentType("application/json").content("{\"body\":\"Muted\"}"))
