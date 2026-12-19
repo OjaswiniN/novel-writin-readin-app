@@ -29,7 +29,7 @@ class SecurityConfig {
     @Bean PasswordEncoder passwordEncoder() { return new BCryptPasswordEncoder(12); }
 
     @Bean SecurityFilterChain security(HttpSecurity http, JdbcTemplate jdbc) throws Exception {
-        return http.csrf(csrf -> csrf.disable())
+        return http.cors(org.springframework.security.config.Customizer.withDefaults()).csrf(csrf -> csrf.disable())
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .requestCache(c -> c.disable())
             .formLogin(f -> f.disable()).httpBasic(b -> b.disable()).logout(l -> l.disable())
@@ -42,6 +42,18 @@ class SecurityConfig {
                 .anyRequest().authenticated())
             .addFilterBefore(new SessionFilter(jdbc), UsernamePasswordAuthenticationFilter.class)
             .build();
+    }
+
+    @Bean org.springframework.web.cors.CorsConfigurationSource corsConfigurationSource(
+        @org.springframework.beans.factory.annotation.Value("${taleo.cors.allowed-origins:}") String origins) {
+        var config=new org.springframework.web.cors.CorsConfiguration();
+        config.setAllowedOrigins(java.util.Arrays.stream(origins.split(",")).map(String::strip).filter(s->!s.isEmpty()&&!s.contains("*")).toList());
+        config.setAllowedMethods(List.of("GET","POST","PUT","DELETE","OPTIONS"));
+        config.setAllowedHeaders(List.of("Authorization","Content-Type","Accept"));
+        config.setAllowCredentials(false);
+        var source=new org.springframework.web.cors.UrlBasedCorsConfigurationSource();
+        source.registerCorsConfiguration("/api/v1/**",config);
+        return source;
     }
 
     static String hashToken(String token) {
