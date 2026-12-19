@@ -127,6 +127,8 @@ class PublishingController {
         book(owner,id,true);
         int current=chapterRevision(id,chapter);
         if (current!=input.expectedRevision()) throw error(HttpStatus.CONFLICT,"Draft changed; reload before saving");
+        if(Boolean.TRUE.equals(jdbc.queryForObject("select rich_document is not null from chapter_revisions where chapter_id=? and revision=?",Boolean.class,chapter,current)))
+            throw error(HttpStatus.CONFLICT,"Use rich-draft endpoint to preserve formatting");
         Chapter old=revision(chapter,current);
         if (old.title().equals(input.title().strip()) && old.body().equals(input.body())) return old;
         int next=current+1;
