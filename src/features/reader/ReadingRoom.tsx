@@ -2,8 +2,8 @@ import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { paragraphs } from '../writer/paragraphs';
 import type { Chapter } from '../../shared/types/domain';
-import { useState, useEffect } from 'react';
-import { Modal, ScrollView, Text, View, Pressable, TextInput } from 'react-native';
+import { useState, useEffect, useRef } from 'react';
+import { Modal, ScrollView, Text, View, Pressable, TextInput, Animated, AccessibilityInfo } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useApp } from '../../app/AppProvider';
 import type { Book } from '../../shared/types/domain';
@@ -48,6 +48,16 @@ export function ReadingRoom({ book, close }: { book: Book; close: () => void }) 
   });
   const [position, setPosition] = useState(Math.min(book.position ?? 0, pages.length - 1));
   const [size, setSize] = useState(19);
+  const [transition,setTransition]=useState('Fade');
+  const [reduced,setReduced]=useState(false);
+  const [prefsReady,setPrefsReady]=useState(false);
+  const [prefsError,setPrefsError]=useState('');
+  const motion=useRef(new Animated.Value(1)).current;
+  const prefKey='@taleo/reading-appearance/'+(cloud.session?.id??'local')+'/'+book.id;
+  useEffect(()=>{let active=true;setPrefsReady(false);setPaper('White');setFont('Original');setLine(0);setMargin(8);setSize(19);setTransition('Fade');AsyncStorage.getItem(prefKey).then(raw=>{if(!active)return;const p=JSON.parse(raw??'{}');if(['Original','White','Sepia','Lavender','Midnight'].includes(p.paper))setPaper(p.paper);if(['Original','Serif','Sans','Mono'].includes(p.font))setFont(p.font);if([0,1.4,1.8,2.2].includes(p.line))setLine(p.line);if([8,24,40].includes(p.margin))setMargin(p.margin);if(typeof p.size==='number'&&p.size>=15&&p.size<=31)setSize(p.size);if(['None','Fade','Slide'].includes(p.transition))setTransition(p.transition);setPrefsReady(true)}).catch(()=>{if(active)setPrefsError('Appearance preferences could not load.')});return()=>{active=false}},[prefKey]);
+  useEffect(()=>{if(prefsReady)AsyncStorage.setItem(prefKey,JSON.stringify({paper,font,line,margin,size,transition})).catch(()=>setPrefsError('Appearance preferences could not save.'))},[prefKey,prefsReady,paper,font,line,margin,size,transition]);
+  useEffect(()=>{let active=true;AccessibilityInfo.isReduceMotionEnabled().then(v=>{if(active)setReduced(v)}).catch(()=>{});const sub=AccessibilityInfo.addEventListener('reduceMotionChanged',setReduced);return()=>{active=false;sub.remove()}},[]);
+  useEffect(()=>{motion.stopAnimation();if(reduced||transition==='None'){motion.setValue(1);return}motion.setValue(0);const animation=Animated.timing(motion,{toValue:1,duration:220,useNativeDriver:true});animation.start();return()=>animation.stop()},[position,transition,reduced,motion]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [selection,setSelection]=useState<{index:number;text:string}|null>(null);
@@ -112,7 +122,7 @@ export function ReadingRoom({ book, close }: { book: Book; close: () => void }) 
             <View style={{flexDirection:'row',flexWrap:'wrap',gap:4}}>{(tool==='Menu'?['Search','Bookmarks','Ask the book','Translate','Recap','Characters','Listen','Focus','Offline reading']:['Menu']).map(t=><ReaderButton key={t} secondary label={t} onPress={()=>{if(t==='Focus'){setFocus(true);setTools(false)}else setTool(t)}}/>)}</View>
             {tool==='Menu'?null:tool==='Search'?<><TextInput value={query} onChangeText={setQuery} placeholder="Find in book" placeholderTextColor={c.muted} style={{color:c.ink,borderWidth:1,borderColor:c.border,padding:10,borderRadius:8}}/><ScrollView style={{maxHeight:140}}>{query.trim().length>1&&pages.map((p,i)=>p.body.toLowerCase().includes(query.trim().toLowerCase())?<ReaderButton key={i} secondary label={p.title+' · Page '+(i+1)} onPress={()=>{setTools(false);void go(i)}}/>:null)}</ScrollView></>:tool==='Bookmarks'?<ScrollView style={{maxHeight:140}}>{marks.length?marks.filter(n=>n<pages.length).map(n=><ReaderButton key={n} secondary label={pages[n].title+' · Page '+(n+1)} onPress={()=>{setTools(false);void go(n)}}/>):<Text style={{color:c.muted}}>No bookmarks yet.</Text>}</ScrollView>:<><Text style={{color:c.ink,fontWeight:'600'}}>{tool}</Text><Text style={{color:c.muted}}>{tool==='Ask the book'?'Planned: answers limited to your reading position.':tool==='Transitions'?'Planned: page curl, slide, fade and continuous scroll.':tool==='Characters'?'Planned: spoiler-free character directory.':tool==='Recap'?'Planned: recap of previously read chapters.':'This service is not connected yet.'}</Text></>}
           </View>}
-          {settings&&<View style={{gap:10,padding:12,borderWidth:1,borderColor:c.border,borderRadius:14}}><View style={[row,{justifyContent:'space-between'}]}><ReaderButton secondary label="A−" onPress={()=>setSize(Math.max(15,size-2))}/><Text style={{color:c.ink}}>Text size · {size}</Text><ReaderButton secondary label="A+" onPress={()=>setSize(Math.min(31,size+2))}/></View><ReaderButton secondary label="Page transitions" onPress={()=>{setSettings(false);setTool('Transitions');setTools(true)}}/>
+          {settings&&<View style={{gap:10,padding:12,borderWidth:1,borderColor:c.border,borderRadius:14}}><View style={[row,{justifyContent:'space-between'}]}><ReaderButton secondary label="A−" onPress={()=>setSize(Math.max(15,size-2))}/><Text style={{color:c.ink}}>Text size · {size}</Text><ReaderButton secondary label="A+" onPress={()=>setSize(Math.min(31,size+2))}/></View><Text style={{color:c.ink,fontWeight:'600'}}>Page transition</Text><View style={{flexDirection:'row',gap:6,flexWrap:'wrap'}}>{['None','Fade','Slide'].map(v=><ReaderButton key={v} secondary={transition!==v} label={v} onPress={()=>setTransition(v)}/>)}</View>{reduced&&<Text style={{color:c.muted}}>System reduced motion is enabled.</Text>}{!!prefsError&&<Text style={{color:c.muted}}>{prefsError}</Text>}
             {([{label:'Paper',values:['Original','White','Sepia','Lavender','Midnight'],selected:paper,change:setPaper},{label:'Font',values:['Original','Serif','Sans','Mono'],selected:font,change:setFont},{label:'Line spacing',values:['Original','Compact','Comfortable','Wide'],selected:line===0?'Original':line===1.4?'Compact':line===1.8?'Comfortable':'Wide',change:(v:string)=>setLine(v==='Original'?0:v==='Compact'?1.4:v==='Comfortable'?1.8:2.2)},{label:'Margins',values:['Narrow','Medium','Wide'],selected:margin===8?'Narrow':margin===24?'Medium':'Wide',change:(v:string)=>setMargin(v==='Narrow'?8:v==='Medium'?24:40)}]).map(group=><View key={group.label} style={{gap:6}}><Text style={{color:c.ink,fontWeight:'600'}}>{group.label}</Text><View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>{group.values.map(v=><Pressable key={v} accessibilityRole="button" accessibilityState={{selected:group.selected===v}} onPress={()=>group.change(v)} style={{padding:9,borderRadius:18,borderWidth:1,borderColor:group.selected===v?c.accent:c.border}}><Text style={{color:c.ink}}>{v}</Text></Pressable>)}</View></View>)}
           </View>}
           {contents&&<ScrollView style={{maxHeight:180}}>{pages.map((p,i)=>p.start===0?<Pressable key={i} disabled={busy} onPress={()=>{setContents(false);void go(i)}} style={{padding:12,borderBottomWidth:1,borderColor:c.border}}><Text style={{color:c.ink}}>{p.title}</Text></Pressable>:null)}</ScrollView>}
@@ -124,6 +134,7 @@ export function ReadingRoom({ book, close }: { book: Book; close: () => void }) 
             <View style={{flexDirection:'row',flexWrap:'wrap'}}><ReaderButton secondary disabled={annotationBusy} label="Save quote" onPress={()=>void saveAnnotation('Quotes')}/><ReaderButton secondary disabled={annotationBusy||!note.trim()} label="Save note" onPress={()=>void saveAnnotation('Notes')}/><ReaderButton secondary disabled={annotationBusy||!note.trim()} label="Save vocabulary" onPress={()=>void saveAnnotation('Vocabulary')}/></View>
             {!!annotationStatus&&<Text style={{color:c.muted}}>{annotationStatus}</Text>}
           </View>}
+          <Animated.View style={{flex:1,opacity:motion,transform:[{translateX:transition==='Slide'&&!reduced?motion.interpolate({inputRange:[0,1],outputRange:[18,0]}):0}]}}>
           <ScrollView
             key={position}
             contentContainerStyle={{ paddingHorizontal: margin, gap: 24, paddingVertical: 36 }}
@@ -183,6 +194,7 @@ export function ReadingRoom({ book, close }: { book: Book; close: () => void }) 
               ))}
             </View>
           </ScrollView>
+          </Animated.View>
           {!!error && <Text style={{ color: c.ink }}>{error}</Text>}
           <View style={{flexDirection:'row',gap:3,height:4}}>{pages.map((p,i)=>p.start===0?<View key={i} style={{flex:1,height:4,backgroundColor:i<=position?c.accent:c.border,borderRadius:2}}/>:null)}</View>
           <View style={{ height: 4, backgroundColor: c.border }}>
