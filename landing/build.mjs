@@ -12,3 +12,6 @@ for(const [family,style,filename] of [
  put('node_modules/@expo-google-fonts/'+family+'/'+style+'/'+filename+'_'+style+'.ttf',family+'-'+style+'.ttf');
  put('node_modules/@expo-google-fonts/'+family+'/LICENSE_FONT',family+'-license.txt');
 }
+for (const file of ['desktop.jpg','phone.jpg','studio.png','studio-phone.png']) {
+  put('docs/'+file,file);
+}

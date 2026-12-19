@@ -23,10 +23,11 @@
 <main>
 <section class="hero"><div class="wrap split">
 <div class="lead">
-<div class="eyebrow"><svg><use href="#spark"/></svg> Independent stories</div>
+<div class="eyebrow"><svg><use href="#spark"/></svg> Read free · Publish free</div>
 <h1>Read a story.<br><em>Write the next.</em></h1>
-<p>Discover original fiction without signing up. When inspiration strikes, bring your draft into Wrivo, publish a chapter and keep the next one private.</p>
+<p>Read original stories without signing up. Bring your own PDFs, or turn a Word draft into a published story while your next edit stays private.</p>
 <div class="actions"><a class="pill primary" href="/app.html">Start reading <span aria-hidden="true">→</span></a><a class="pill outline" href="/app.html?mode=write"><svg><use href="#pen"/></svg>Start writing</a></div>
+<a class="tour-link" href="#why">See Wrivo in action ↓</a>
 </div>
 <div class="showcase" aria-label="Sample books">
 <div class="orbit"></div><svg class="star a"><use href="#spark"/></svg><svg class="star b"><use href="#spark"/></svg><svg class="star c"><use href="#spark"/></svg><svg class="star d"><use href="#spark"/></svg>
@@ -36,7 +37,25 @@
 </div>
 </div></section>
 <section id="why" class="wrap block"><div class="eyebrow">Why Wrivo</div>
-<h2>From the first line to the next draft.</h2>
+<h2>One story, two sides.</h2>
+<div class="tour">
+<div class="switches" role="group" aria-label="Preview Wrivo">
+<button aria-pressed="true" aria-controls="reader-view">Reading</button>
+<button aria-pressed="false" aria-controls="writer-view">Writing</button>
+</div>
+<div class="scene" id="reader-view">
+<div><h3>Start on your phone.<br>Finish on your laptop.</h3>
+<p>Try a story as a guest. When you find one worth keeping, sign in to save it to your library and pick up where you left off across devices.</p>
+<a href="/app.html">Explore the bookshelf →</a></div>
+<picture><source media="(max-width:600px)" srcset="/phone.jpg"><img src="/desktop.jpg" alt="Wrivo’s home screen with Where Stars Fall and a shelf of six sample books"></picture>
+</div>
+<div class="scene" id="writer-view" hidden>
+<div><h3>Give your readers chapter one.</h3>
+<p>Keep chapter two to yourself. Import a Word draft, shape the page with fonts and headings, and publish when you’re ready. Your edits stay private until you publish again.</p>
+<a href="/app.html?mode=write">Try the editor →</a></div>
+<picture><source media="(max-width:600px)" srcset="/studio-phone.png"><img src="/studio.png" alt="Wrivo studio with a chapter outline, formatting tools and a private draft"></picture>
+</div>
+</div>
 <div class="grid">
 <article><div class="mini"><svg viewBox="0 0 24 24"><path d="M3 5q5-2 9 1 4-3 9-1v15q-5-2-9 0-4-2-9 0zM12 6v14"/></svg></div><h3>Read before you register</h3><p>Open a story and read it through. Create an account when you want to save books and pick up on another device.</p><a href="/app.html">Browse stories →</a></article>
 <article><div class="mini"><svg viewBox="0 0 24 24"><path d="M4 3h11l5 5v13H4zM14 3v6h6M8 13h8M8 17h5"/></svg></div><h3>Bring your own books</h3><p>Open a personal PDF from your device in a supported browser. The file stays on your device and out of the public catalog.</p><a href="/app.html?mode=library">Open a PDF →</a></article>
