@@ -37,7 +37,7 @@ class SecurityConfig {
             .authorizeHttpRequests(a -> a
                 .requestMatchers("/actuator/health", "/error").permitAll()
                 .requestMatchers(org.springframework.http.HttpMethod.POST,
-                    "/api/v1/auth/register", "/api/v1/auth/login").permitAll()
+                    "/api/v1/auth/register", "/api/v1/auth/login", "/api/v1/auth/reactivate").permitAll()
                 .anyRequest().authenticated())
             .addFilterBefore(new SessionFilter(jdbc), UsernamePasswordAuthenticationFilter.class)
             .build();
@@ -58,7 +58,7 @@ class SecurityConfig {
                 FilterChain chain) throws ServletException, IOException {
             String auth = req.getHeader("Authorization");
             if (auth != null && auth.matches("Bearer [A-Za-z0-9_-]{43}")) {
-                var ids = jdbc.query("select account_id from sessions where token_hash=? and expires_at > now()",
+                var ids = jdbc.query("select s.account_id from sessions s join accounts a on a.id=s.account_id where s.token_hash=? and s.expires_at > now() and a.status='active'",
                     (rs,n) -> rs.getObject(1, UUID.class), hashToken(auth.substring(7)));
                 if (!ids.isEmpty()) {
                     var context = SecurityContextHolder.createEmptyContext();
