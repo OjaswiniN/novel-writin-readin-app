@@ -1,3 +1,4 @@
+import { MessagingScreen } from '../features/messaging/MessagingScreen';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -19,6 +20,7 @@ export type ReaderTabParamList = {
   Explore: { all?: boolean } | undefined;
   Library: undefined;
   'Notification Feed': undefined;
+  Messages: undefined;
   Profile: undefined;
   'Book reader': { bookTitle?: string; chapterTitle?: string; kind?: string } | undefined;
 };
@@ -74,7 +76,7 @@ function ReaderNavigator() {
 }
 function WriterNavigator() {
   const { colors } = useAppTheme();
-  return <WriterTabs.Navigator screenOptions={{ headerShown: false, tabBarActiveTintColor: colors.accent }}><WriterTabs.Screen name="Workspace" component={WriterWorkspaceScreen} /><WriterTabs.Screen name="Profile" component={ProfileScreen} /></WriterTabs.Navigator>; }
+  return <WriterTabs.Navigator screenOptions={{ headerShown: false, tabBarActiveTintColor: colors.accent }}><WriterTabs.Screen name="Workspace" component={WriterWorkspaceScreen} /><WriterTabs.Screen name="Messages" component={MessagingScreen} options={{ tabBarIcon: tabIcon('chatbubbles-outline') }} /><WriterTabs.Screen name="Profile" component={ProfileScreen} /></WriterTabs.Navigator>; }
 
 export function AppNavigator() {
   const styles = useStyles();
