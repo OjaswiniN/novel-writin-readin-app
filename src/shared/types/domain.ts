@@ -1,6 +1,10 @@
 export type AppMode = 'READER' | 'WRITER';
 
 export type Book = {
+  planning?:Record<string,string>;
+  deviceOwner?:string;
+  chapters?: { title: string; body: string }[];
+  position?: number;
   id: string;
   title: string;
   author: string;

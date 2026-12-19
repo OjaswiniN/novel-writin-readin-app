@@ -13,12 +13,20 @@ jobs:
           cache: npm
       - run: npm ci --legacy-peer-deps
       - run: npm run typecheck
+      - run: node --test tests/studio.test.mjs
       - run: npm run build:web
+        env:
+          EXPO_PUBLIC_GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install playwright && playwright install --with-deps chromium
       - name: Test public catalog and web server
         run: |
           DB_PATH=:memory: npm run serve &
           curl --retry 8 --retry-connrefused -fsS http://127.0.0.1:3000/ -o /dev/null
           curl -fsS http://127.0.0.1:3000/api/stories | grep -Fx '[]'
+          python tests/journey.py 3000
       - uses: actions/upload-artifact@v4
         with:
           name: wrivo-web
@@ -26,3 +34,4 @@ jobs:
             dist/
             server/
             package.json
+            package-lock.json

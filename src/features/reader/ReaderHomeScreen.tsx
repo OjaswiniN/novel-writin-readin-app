@@ -14,7 +14,7 @@ import { DirectMessagesDialog } from './DirectMessagesDialog';
 import { StoryDetails, StoryRow } from './ReaderStoryPreview';
 import { createThemedStyles, useAppTheme } from '../../shared/design/AppTheme';
 
-import { artwork, samples } from './samples';
+import { artwork } from './samples';
 const coverTones = ['#27463A', '#55434C', '#664735', '#374657'];
 type IconName = keyof typeof Ionicons.glyphMap;
 
@@ -45,7 +45,7 @@ function getDiscoveryShelves(published: Book[]) {
 export function ReaderHomeScreen() {
   const styles = useStyles();
   const { palette } = useAppTheme();
-  const { catalog: books, readerProfile, readerSettings, setActiveMode } = useApp();
+  const { catalog: books, cloud,readerProfile, readerSettings, setActiveMode } = useApp();
   const navigation = useNavigation<BottomTabNavigationProp<ReaderTabParamList, 'Home'>>();
   const { width } = useWindowDimensions();
   const wide = width >= 800;
@@ -69,7 +69,7 @@ export function ReaderHomeScreen() {
     !book.saved && ((book.lastReadAt ?? 0) > 0 || (book.progress ?? 0) > 0),
   );
   const selectedBook = published.find((book) => book.id === selectedBookId);
-  const demo = published === samples;
+  const demo = published[0]?.id.startsWith('sample-');
   function searchForAuthor(author: string) {
     setAuthorFilter(author);
     scrollRef.current?.scrollTo({ y: 0, animated: true });
@@ -84,7 +84,7 @@ export function ReaderHomeScreen() {
               style={({ pressed }) => [styles.avatarButton, pressed && styles.pressed]}>
               <ReaderAvatar key={readerProfile.photoUrl} photoUrl={readerProfile.photoUrl} />
             </Pressable>
-            <Text numberOfLines={1} style={[styles.greetingText, compactHeader && styles.compactGreeting]}>{readerProfile.name.trim() || readerProfile.username.trim() || 'My profile'}</Text>
+            <Text numberOfLines={1} style={[styles.greetingText, compactHeader && styles.compactGreeting]}>{readerProfile.name.trim() || readerProfile.username.trim() || cloud.session?.name || 'My profile'}</Text>
           </View>
           <View style={styles.headerActions}>
             <Pressable

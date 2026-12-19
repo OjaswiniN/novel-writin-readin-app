@@ -77,7 +77,7 @@ function WriterNavigator() {
   const options = useFooterOptions();
   return <WriterTabs.Navigator screenOptions={options}>
     <WriterTabs.Screen name="Workspace" component={WriterHomeScreen} options={{ tabBarIcon: tabIcon('create-outline') }} />
-    <WriterTabs.Screen name="Drafts" component={WriterBookEditorScreen} options={{ tabBarIcon: tabIcon('documents-outline') }} />
+    <WriterTabs.Screen name="Local drafts" component={WriterBookEditorScreen} options={{ tabBarIcon: tabIcon('documents-outline') }} />
     <WriterTabs.Screen name="Profile" component={ProfileScreen} options={{ tabBarIcon: tabIcon('person-outline') }} />
   </WriterTabs.Navigator>;
 }
