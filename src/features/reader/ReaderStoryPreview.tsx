@@ -70,10 +70,6 @@ export function StoryDetails({ book, onClose }: { book: Book; onClose: () => voi
   const [tab,setTab]=useState<'Overview'|'Chapters'|'Reviews'|'Discussion'>('Overview');
   const [rating,setRating]=useState(0);
   const [purchasePreview,setPurchasePreview]=useState(false);
-  const [selectedChapters,setSelectedChapters]=useState<number[]>([]);
-  const [purchaseChoice,setPurchaseChoice]=useState<'chapter'|'book'>('chapter');
-  const previewChapters=(book.chapters??[]).map((chapter,index)=>({title:chapter.title,index,price:5}));
-  const previewTotal=purchaseChoice==='book'?Math.min(499,Math.max(29,previewChapters.length*5)):selectedChapters.length*5;
   const [review,setReview]=useState('');
   const [spoiler,setSpoiler]=useState(false);
   const [reviewDraft,setReviewDraft]=useState<{rating:number;body:string;spoiler:boolean}|null>(null);
@@ -163,11 +159,10 @@ export function StoryDetails({ book, onClose }: { book: Book; onClose: () => voi
             {purchasePreview&&<View style={{gap:12,padding:14,borderRadius:14,backgroundColor:palette.sage}}>
               <Text style={styles.sectionTitle}>Unlock reading</Text><Text style={styles.mutedText}>Checkout design preview only. No actual price or purchase entitlement is available for this story.</Text>
               <Text style={styles.storyGenre}>India · INR · Sample prices only</Text>
-              {(['chapter','book'] as const).map(x=><Pressable key={x} accessibilityRole="radio" accessibilityState={{checked:purchaseChoice===x}} onPress={()=>setPurchaseChoice(x)}><Text style={styles.storyTitle}>{purchaseChoice===x?'◉':'○'} {x==='chapter'?'Choose chapters':'Complete book'}</Text></Pressable>)}
-              {purchaseChoice==='chapter'&&previewChapters.map(ch=><Pressable key={ch.index} accessibilityRole="checkbox" accessibilityState={{checked:selectedChapters.includes(ch.index)}} onPress={()=>setSelectedChapters(old=>old.includes(ch.index)?old.filter(i=>i!==ch.index):[...old,ch.index])} style={{padding:10,backgroundColor:palette.panel,borderRadius:8}}><Text style={styles.storyTitle}>{selectedChapters.includes(ch.index)?'☑':'☐'} {ch.title||'Chapter '+(ch.index+1)} · ₹{ch.price}</Text></Pressable>)}
-              <Text style={styles.storyTitle}>Illustrative total: ₹{previewTotal}</Text>
-              <Text style={styles.mutedText}>UPI and cards planned. Subscriptions and international payments are on hold. Actual prices, previously purchased chapter credits and access require verified server data.</Text>
-              <Text style={styles.sectionTitle}>Purchase history</Text><Text style={styles.mutedText}>No verified purchase history connected. Completed purchases will show book or chapter name and date/time.</Text>
+              <Text style={styles.storyTitle}>Unlock complete book</Text>
+              <Text style={styles.mutedText}>One-time purchase. Individual chapter purchases are not offered. Final book price and access require verified server data.</Text>
+              <Text style={styles.mutedText}>UPI and cards planned. Subscriptions and international payments are on hold.</Text>
+              <Text style={styles.sectionTitle}>Purchase history</Text><Text style={styles.mutedText}>No verified purchase history connected. Completed purchases will show book name and date/time.</Text>
               <Button label="Checkout unavailable" disabled onPress={()=>{}}/>
             </View>}
             {pending && !cloud.session && <CloudAccount open />}
