@@ -1,3 +1,4 @@
+import { javaMode } from '../../data/javaCloud';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { useNavigation, useIsFocused } from '@react-navigation/native';
@@ -56,7 +57,7 @@ export function ReaderHomeScreen() {
   const [selectedBookId, setSelectedBookId] = useState<string | null>(null);
   const [messagesOpen, setMessagesOpen] = useState(false);
 
-  const published = useMemo(() => discoveryBooks(books), [books]);
+  const published = useMemo(() => discoveryBooks(books,!javaMode), [books]);
   const shelves = useMemo(() => getDiscoveryShelves(published), [published]);
   const filtered = prioritizeStories(published.filter((book) =>
     !authorFilter || book.author.trim() === authorFilter,
