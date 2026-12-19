@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { useNavigation, useIsFocused } from '@react-navigation/native';
 import { useEffect, useMemo, useRef, useState, type ComponentRef, type PropsWithChildren, type ReactNode } from 'react';
@@ -9,7 +9,7 @@ import type { ReaderTabParamList } from '../../app/AppNavigator';
 import { displayFont, platformFont, spacing, typography } from '../../shared/design/theme';
 import type { Book } from '../../shared/types/domain';
 import { ReaderAvatar } from '../profile/ReaderAvatar';
-import { discoveryBooks, getReaderGenres, prioritizeStories } from './readerCatalog';
+import { discoveryBooks, prioritizeStories } from './readerCatalog';
 import { DirectMessagesDialog } from './DirectMessagesDialog';
 import { StoryDetails, StoryRow } from './ReaderStoryPreview';
 import { createThemedStyles, useAppTheme } from '../../shared/design/AppTheme';
@@ -32,7 +32,6 @@ function getDiscoveryShelves(published: Book[]) {
   }
 
   return {
-    genres: getReaderGenres(published),
     newAuthors: [...authors.values()].reverse().map(({ name }) => name),
     topAuthors: [...authors.values()].filter(({ sales }) => sales > 0)
       .sort((first, second) => second.sales - first.sales).map(({ name }) => name),
@@ -54,16 +53,13 @@ export function ReaderHomeScreen() {
   const iconOnlyWriter = width < 350;
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const [authorFilter, setAuthorFilter] = useState('');
-  const [genre, setGenre] = useState<string | null>(null);
   const [selectedBookId, setSelectedBookId] = useState<string | null>(null);
   const [messagesOpen, setMessagesOpen] = useState(false);
 
   const published = useMemo(() => discoveryBooks(books), [books]);
   const shelves = useMemo(() => getDiscoveryShelves(published), [published]);
-  const activeGenre = genre && shelves.genres.includes(genre) ? genre.toLowerCase() : null;
   const filtered = prioritizeStories(published.filter((book) =>
-    (!authorFilter || book.author.trim() === authorFilter) &&
-    (!activeGenre || book.category.trim().toLowerCase() === activeGenre),
+    !authorFilter || book.author.trim() === authorFilter,
   ), readerSettings);
   const readingOrder = [...published].reverse().sort((first, second) => (second.lastReadAt ?? 0) - (first.lastReadAt ?? 0));
   const inProgress = readingOrder.filter((book): book is Book & { progress: number } =>
@@ -75,7 +71,6 @@ export function ReaderHomeScreen() {
   const selectedBook = published.find((book) => book.id === selectedBookId);
   const demo = published === samples;
   function searchForAuthor(author: string) {
-    setGenre(null);
     setAuthorFilter(author);
     scrollRef.current?.scrollTo({ y: 0, animated: true });
   }
@@ -89,7 +84,7 @@ export function ReaderHomeScreen() {
               style={({ pressed }) => [styles.avatarButton, pressed && styles.pressed]}>
               <ReaderAvatar key={readerProfile.photoUrl} photoUrl={readerProfile.photoUrl} />
             </Pressable>
-            <Text numberOfLines={1} style={[styles.greetingText, compactHeader && styles.compactGreeting]}>Wrivo</Text>
+            <Text numberOfLines={1} style={[styles.greetingText, compactHeader && styles.compactGreeting]}>{readerProfile.name.trim() || readerProfile.username.trim() || 'My profile'}</Text>
           </View>
           <View style={styles.headerActions}>
             <Pressable
@@ -99,7 +94,8 @@ export function ReaderHomeScreen() {
               style={({ pressed }) => [styles.writerButton, iconOnlyWriter && styles.compactWriterButton, pressed && styles.pressed]}
             >
               <View style={styles.writerIcon}>
-                <Ionicons name="create-outline" size={17} color={palette.forestFill} />
+                <MaterialCommunityIcons name="feather" size={23} color="white" />
+                <Ionicons name="sparkles" size={11} color="#FFE59D" style={{ position: "absolute", left: -2, top: 0 }} />
               </View>
               {!iconOnlyWriter && <Text style={styles.writerLabel}>Write</Text>}
             </Pressable>
@@ -118,38 +114,19 @@ export function ReaderHomeScreen() {
       <ScrollView ref={scrollRef} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scrollContent}>
         <View style={[styles.content, wide && styles.wideGutters]}>
 
-          {!authorFilter && !activeGenre && (
+          {!authorFilter && (
             <FeaturedBanner books={published} blocked={messagesOpen || !!selectedBook} wide={wide} onOpen={setSelectedBookId} />
           )}
-
-          <HomeSection title="Genres">
-            <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={styles.genreTabs}>
-              {[null, ...shelves.genres].map((category) => {
-                const selected = (category?.toLowerCase() ?? null) === activeGenre;
-                return (
-                  <Pressable
-                    key={category === null ? 'all' : `genre:${category}`}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected }}
-                    onPress={() => setGenre(category)}
-                    style={({ pressed }) => [styles.genreTab, selected && styles.selectedGenre, pressed && styles.pressed]}
-                  >
-                    <Text style={[styles.genreLabel, selected && styles.selectedGenreLabel]}>{category ?? 'All'}</Text>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-          </HomeSection>
 
           <HomeSection title={authorFilter || (demo ? 'Sample stories' : 'For you')} action={authorFilter ? (
             <Pressable accessibilityRole="button" accessibilityLabel="Clear author filter"
               onPress={() => setAuthorFilter('')} style={styles.sectionAction}>
               <Ionicons name="close-circle-outline" size={18} color={palette.green} />
-              <Text style={styles.genreLabel}>Clear author</Text>
+              <Text style={styles.actionLabel}>Clear author</Text>
             </Pressable>
           ) : (
             <Pressable accessibilityRole="button" onPress={() => navigation.navigate('Explore', { all: true })} style={styles.sectionAction}>
-              <Text style={styles.genreLabel}>View all</Text>
+              <Text style={styles.actionLabel}>View all</Text>
               <Ionicons name="arrow-forward" size={16} color={palette.green} />
             </Pressable>
           )}>
@@ -169,7 +146,7 @@ export function ReaderHomeScreen() {
             )}
           </HomeSection>
 
-          {!authorFilter && !activeGenre && (
+          {!authorFilter && (
             <>
               <View style={wide && styles.authorPair}>
                 {shelves.topAuthors.length > 0 && (<HomeSection title="Top authors" paired={wide}>
@@ -187,7 +164,7 @@ export function ReaderHomeScreen() {
                   onPress={() => navigation.navigate('Library')}
                   style={({ pressed }) => [styles.sectionAction, pressed && styles.pressed]}
                 >
-                  <Text style={styles.genreLabel}>Library</Text>
+                  <Text style={styles.actionLabel}>Library</Text>
                   <Ionicons name="arrow-forward" size={15} color={palette.green} />
                 </Pressable>
               )}>
@@ -303,21 +280,29 @@ function AuthorShelf({ authors, onOpen, emptyIcon, emptyText }: {
 const sponsor = process.env.EXPO_PUBLIC_SPONSOR_NAME?.trim();
 const sponsorId = process.env.EXPO_PUBLIC_SPONSOR_BOOK_ID;
 
+const hooks: Record<string, string> = {
+  'sample-5': 'The letter was in my handwriting. It was dated tomorrow.',
+  'sample-4': 'My out-of-office reply got promoted. Now it’s my boss.',
+  'sample-3': 'We passed her three times. Then she buckled up behind me.',
+  'sample-2': 'Dad let go. The ocean held me.',
+};
+
 function FeaturedBanner({ books, blocked, wide, onOpen }: {
   books: Book[]; blocked: boolean; wide: boolean; onOpen: (id: string) => void;
 }) {
   const styles = useStyles();
-  const { setActiveMode } = useApp();
   const focused = useIsFocused();
+  const { palette } = useAppTheme();
   const [paused, setPaused] = useState(false);
   const [reduced, setReduced] = useState(true);
   const [index, setIndex] = useState(0);
   const progress = useRef(new Animated.Value(1)).current;
   const paid = sponsor && books.find(item => item.id.startsWith('public-') && item.id === sponsorId);
   const picks = books.filter(item => item !== paid).slice(-4).reverse();
-  const count = picks.length + 1;
-  const current = index % count;
-  const book = current ? picks[current - 1] : paid || undefined;
+  if (paid) picks.unshift(paid);
+  const count = picks.length;
+  const current = count ? index % count : 0;
+  const book = picks[current];
 
   useEffect(() => {
     void AccessibilityInfo.isReduceMotionEnabled().then(setReduced);
@@ -339,39 +324,39 @@ function FeaturedBanner({ books, blocked, wide, onOpen }: {
     return () => transition.stop();
   }, [current, progress, reduced]);
 
-  const title = book?.title ?? 'Write with Wrivo';
-  const label = current ? 'SPOTLIGHT' : paid ? 'SPONSORED · ' + sponsor : 'WRIVO FOR AUTHORS';
-  const action = book ? 'Preview story' : 'Start writing';
+  if (!book) return null;
+  const label = book === paid ? 'Sponsored by ' + sponsor : '';
+  const hook = hooks[book.id] || book.description.trim() || 'One more page before you go?';
   return (
-    <View style={[styles.banner, wide && styles.wideBanner, !wide && { paddingBottom: 48 }]}>
-      <Image accessible={false} source={require('./assets/night.jpg')} style={[styles.heroImage, !wide && { opacity: 0.65 }]} />
-      <Pressable accessibilityRole="button" accessibilityLabel={label + ', ' + title + ', ' + action}
-        style={{ flex: 1, justifyContent: 'center' }}
-        onPress={() => book ? onOpen(book.id) : void setActiveMode('WRITER')}>
+    <View>
+      <Pressable accessibilityRole="button" accessibilityLabel={[label, book.title, hook, 'Preview story'].filter(Boolean).join(', ')}
+        style={[styles.banner, wide && styles.wideBanner]}
+        onPress={() => onOpen(book.id)}>
+        <Image accessible={false} source={require('./assets/night.jpg')} style={[styles.heroImage, !wide && { opacity: 0.55 }]} />
         <Animated.View style={[styles.bannerCopy, !reduced && {
           opacity: progress, transform: [{ translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [30, 0] }) }],
         }]}>
-          <Text numberOfLines={2} style={styles.featuredLabel}>✦  {label}</Text>
-          <Text numberOfLines={2} style={[styles.featuredTitle, wide && styles.wideFeaturedTitle]}>{title}</Text>
-          <Text numberOfLines={1} style={styles.featuredAuthor}>{book ? book.author + '  ·  ' + book.category : 'Publish your first story.'}</Text>
+          {!!label && <Text style={styles.featuredLabel}>{label}</Text>}
+          <Text numberOfLines={2} style={[styles.featuredTitle, wide && styles.wideFeaturedTitle]}>{book.title}</Text>
+          <Text numberOfLines={3} style={styles.featuredAuthor}>{hook}</Text>
           <View style={styles.preview}>
-            <Text style={styles.previewText}>{action}</Text>
-            <Ionicons name="arrow-forward" size={16} color="#221941" />
+            <Text style={styles.previewText}>Preview story</Text>
           </View>
         </Animated.View>
       </Pressable>
       {count > 1 && <View style={styles.controls}>
         <Pressable accessibilityRole="button" accessibilityLabel="Previous slide" style={styles.control}
           onPress={() => setIndex((current + count - 1) % count)}>
-          <Ionicons name="chevron-back" size={19} color="white" />
+          <Ionicons name="chevron-back" size={19} color={palette.green} />
         </Pressable>
+        {picks.map((pick, i) => <View key={pick.id} style={{ height: 6, width: current === i ? 18 : 6, borderRadius: 4, marginHorizontal: 3, backgroundColor: current === i ? palette.green : palette.line }} />)}
         {!reduced && <Pressable accessibilityRole="button" accessibilityLabel={paused ? 'Resume slideshow' : 'Pause slideshow'}
           style={styles.control} onPress={() => setPaused(!paused)}>
-          <Ionicons name={paused ? 'play' : 'pause'} size={16} color="white" />
+          <Ionicons name={paused ? 'play' : 'pause'} size={16} color={palette.green} />
         </Pressable>}
         <Pressable accessibilityRole="button" accessibilityLabel="Next slide" style={styles.control}
           onPress={() => setIndex((current + 1) % count)}>
-          <Ionicons name="chevron-forward" size={19} color="white" />
+          <Ionicons name="chevron-forward" size={19} color={palette.green} />
         </Pressable>
       </View>}
     </View>
@@ -428,12 +413,12 @@ const useStyles = createThemedStyles(({ palette }) => ({
   compactGreeting: { fontSize: 22, lineHeight: 28 },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   writerButton: {
-    minHeight: 44, paddingLeft: 7, paddingRight: 12, paddingVertical: 5, borderWidth: 1, borderColor: palette.line,
-    backgroundColor: palette.panel, borderRadius: 24, flexDirection: 'row', alignItems: 'center', gap: 7,
+    minHeight: 44, paddingLeft: 12, paddingRight: 17, paddingVertical: 5,
+    backgroundColor: palette.greenFill, borderRadius: 24, flexDirection: 'row', alignItems: 'center', gap: 7,
   },
   compactWriterButton: { width: 44, paddingLeft: 0, paddingRight: 0, justifyContent: 'center' },
-  writerIcon: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.gold },
-  writerLabel: { ...typography.caption, color: palette.green },
+  writerIcon: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  writerLabel: { ...typography.caption, color: '#FFFFFF' },
   messagesButton: {
     width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center',
     backgroundColor: palette.panel, borderWidth: 1, borderColor: palette.line,
@@ -442,7 +427,7 @@ const useStyles = createThemedStyles(({ palette }) => ({
   scrollContent: { paddingBottom: spacing.xxl },
   content: { width: '100%', maxWidth: 1200, alignSelf: 'center', paddingHorizontal: 20, paddingTop: 4 },
   banner: {
-    minHeight: 235, flexDirection: 'row', alignItems: 'stretch', borderRadius: 20,
+    minHeight: 224, justifyContent: 'center', borderRadius: 20,
     overflow: 'hidden', backgroundColor: '#1A1636', marginTop: 12,
   },
   wideBanner: { minHeight: 285 },
@@ -451,7 +436,7 @@ const useStyles = createThemedStyles(({ palette }) => ({
   featuredLabel: { ...typography.caption, fontSize: 11, letterSpacing: 2, color: '#D9CBFF', marginBottom: 8 },
   featuredTitle: { fontFamily: displayFont, fontSize: 29, lineHeight: 34, color: '#FFFFFF' },
   wideFeaturedTitle: { fontSize: 50, lineHeight: 60 },
-  featuredAuthor: { ...typography.caption, color: '#E5DFF8', marginTop: 8 },
+  featuredAuthor: { ...typography.body, fontSize: 15, lineHeight: 22, maxWidth: 395, color: '#FAF7FF', marginTop: 10 },
   preview: { flexDirection: 'row', alignSelf: 'flex-start', alignItems: 'center', gap: 10, marginTop: 20, borderRadius: 24, paddingHorizontal: 16, paddingVertical: 11, backgroundColor: '#E1D6FF' },
   previewText: { ...typography.caption, color: '#221941' },
   section: { marginTop: spacing.lg, gap: 10 },
@@ -460,11 +445,7 @@ const useStyles = createThemedStyles(({ palette }) => ({
   sectionHeader: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: spacing.sm },
   sectionTitle: { fontFamily: "Manrope_700Bold", fontSize: 21, lineHeight: 30, color: palette.forest, letterSpacing: -0.35, flexShrink: 1 },
   storyCount: { ...typography.caption, color: palette.muted },
-  genreTabs: { gap: spacing.sm, paddingRight: spacing.sm },
-  genreTab: { minHeight: 40, justifyContent: 'center', paddingHorizontal: 18, borderRadius: 22, backgroundColor: palette.sage },
-  selectedGenre: { backgroundColor: palette.greenFill },
-  genreLabel: { ...typography.caption, color: palette.green },
-  selectedGenreLabel: { fontFamily: 'Manrope_700Bold', color: '#FFFFFF' },
+  actionLabel: { ...typography.caption, color: palette.green },
   shelf: { gap: 16, paddingBottom: spacing.sm },
   tile: { width: 130, gap: 3 },
   wideTile: { width: 170 },
@@ -496,6 +477,6 @@ const useStyles = createThemedStyles(({ palette }) => ({
     borderWidth: 1, borderRadius: 14, borderColor: palette.line, backgroundColor: palette.panel,
   },
   storyList: { gap: spacing.sm },
-  controls: { flexDirection: 'row', position: 'absolute', right: 8, bottom: 8, backgroundColor: '#171333BC', borderRadius: 24 },
+  controls: { flexDirection: 'row', alignSelf: 'center', alignItems: 'center' },
   control: { width: 42, height: 42, justifyContent: 'center', alignItems: 'center' },
 }));

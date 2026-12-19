@@ -20,6 +20,6 @@ Verify browser releases on Edge and Chrome for Windows, Safari on macOS and iPad
 
 ## Home promotion
 
-Slide one promotes the writer workspace by default. For a paid book placement, agree on the campaign and price with the author or publisher first. Set EXPO_PUBLIC_SPONSOR_NAME and EXPO_PUBLIC_SPONSOR_BOOK_ID (the public- prefixed ID from the catalog) at build time, then rebuild. A matching published book displays a Sponsored label with the sponsor name and opens its preview. Remove both values and rebuild at the end of the campaign. No tracking, billing, third-party ads or automatic income are enabled.
+Slide one features a story by default. For a paid book placement, agree on the campaign and price with the author or publisher first. Set EXPO_PUBLIC_SPONSOR_NAME and EXPO_PUBLIC_SPONSOR_BOOK_ID (the public- prefixed ID from the catalog) at build time, then rebuild. A matching published book displays a Sponsored label with the sponsor name and opens its preview. Remove both values and rebuild at the end of the campaign. No tracking, billing, third-party ads or automatic income are enabled.
 
 Slides advance every 8.5 seconds. Reduced-motion users can advance manually. Search and tags are in Explore. View all opens the full discovery list.
