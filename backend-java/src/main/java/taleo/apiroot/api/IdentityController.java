@@ -24,8 +24,13 @@ class IdentityController {
     private final PasswordEncoder passwords;
     private final SecureRandom random = new SecureRandom();
     private final String dummyHash;
+    private final AuthRateLimiter rateLimiter;
+    private final org.springframework.transaction.support.TransactionTemplate tx;
 
-    IdentityController(JdbcTemplate jdbc, PasswordEncoder passwords) {
+    IdentityController(JdbcTemplate jdbc, PasswordEncoder passwords, AuthRateLimiter rateLimiter,
+        org.springframework.transaction.PlatformTransactionManager transactionManager) {
+        this.rateLimiter=rateLimiter;
+        this.tx=new org.springframework.transaction.support.TransactionTemplate(transactionManager);
         this.jdbc = jdbc;
         this.passwords = passwords;
         this.dummyHash = passwords.encode("not-an-account-password");
@@ -35,7 +40,7 @@ class IdentityController {
                        @NotBlank @Size(min=12,max=72) String password) {}
     record AuthResponse(UUID accountId, String token, OffsetDateTime expiresAt) {}
     record Account(UUID accountId, String loginName) {}
-    record Login(UUID id, String passwordHash) {}
+    record Login(UUID id, String passwordHash, String status) {}
     record Profile(String role, String handle, String displayName, String bio) {}
     record ProfileInput(@NotBlank @Pattern(regexp="[a-zA-Z0-9_]{3,32}") String handle,
                         @NotBlank @Size(max=80) String displayName,
@@ -55,16 +60,32 @@ class IdentityController {
     }
 
     @PostMapping("/auth/login")
-    @Transactional
-    AuthResponse login(@Valid @RequestBody Credentials body) {
+    AuthResponse login(@Valid @RequestBody Credentials body,jakarta.servlet.http.HttpServletRequest request) {
+        return authenticate(body,request,false);
+    }
+
+    @PostMapping("/auth/reactivate")
+    AuthResponse reactivate(@Valid @RequestBody Credentials body,jakarta.servlet.http.HttpServletRequest request) {
+        return authenticate(body,request,true);
+    }
+
+    private AuthResponse authenticate(Credentials body,jakarta.servlet.http.HttpServletRequest request,boolean reactivate) {
         validatePassword(body.password());
-        var found = jdbc.query("select id,password_hash from accounts where login_name=?",
-            (rs,n) -> new Login(rs.getObject(1,UUID.class),rs.getString(2)), normalize(body.loginName()));
-        Login login = found.isEmpty() ? null : found.getFirst();
-        String hash = login == null || login.passwordHash() == null ? dummyHash : login.passwordHash();
-        if (!passwords.matches(body.password(), hash) || login == null || login.passwordHash() == null)
-            throw error(HttpStatus.UNAUTHORIZED,"Invalid credentials");
-        return issueSession(login.id());
+        if(!rateLimiter.allow(request.getRemoteAddr(),normalize(body.loginName())))
+            throw error(HttpStatus.TOO_MANY_REQUESTS,"Too many attempts; try again later");
+        return tx.execute(status -> {
+            var found=jdbc.query("select id,password_hash,status from accounts where login_name=? for update",
+                (rs,n)->new Login(rs.getObject(1,UUID.class),rs.getString(2),rs.getString(3)),normalize(body.loginName()));
+            Login login=found.isEmpty()?null:found.getFirst();
+            String hash=login==null||login.passwordHash()==null?dummyHash:login.passwordHash();
+            if(!passwords.matches(body.password(),hash)||login==null||login.passwordHash()==null)
+                throw error(HttpStatus.UNAUTHORIZED,"Invalid credentials");
+            if(reactivate) {
+                if(!login.status().equals("deactivated")) throw error(HttpStatus.CONFLICT,"Account is not deactivated");
+                jdbc.update("update accounts set status='active' where id=?",login.id());
+            } else if(!login.status().equals("active")) throw error(HttpStatus.UNAUTHORIZED,"Invalid credentials");
+            return issueSession(login.id());
+        });
     }
 
     @PostMapping("/auth/logout")
