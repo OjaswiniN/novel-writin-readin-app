@@ -8,7 +8,7 @@ import { useAppTheme } from '../../shared/design/AppTheme';
 const filters = ['All', 'Unread', 'Groups', 'Requests'] as const;
 type Filter = typeof filters[number];
 
-export function DirectMessagesDialog({ onClose }: { onClose: () => void }) {
+export function DirectMessagesDialog({ onClose, premiumMessaging = false }: { onClose: () => void; premiumMessaging?: boolean }) {
   const { palette } = useAppTheme();
   const [filter, setFilter] = useState<Filter>('All');
   const [search, setSearch] = useState('');
@@ -18,6 +18,7 @@ export function DirectMessagesDialog({ onClose }: { onClose: () => void }) {
   const [replyText,setReplyText] = useState('');
   const [replyTo,setReplyTo] = useState<number|undefined>(undefined);
   const [attachmentMenu,setAttachmentMenu] = useState(false);
+  const [viewOnce,setViewOnce] = useState(true);
   const [editReply,setEditReply] = useState<number|null>(null);
   const [requests, setRequests] = useState('Followers');
   const [receipts, setReceipts] = useState(false);
@@ -62,9 +63,9 @@ export function DirectMessagesDialog({ onClose }: { onClose: () => void }) {
             </View>)}
           </ScrollView>
           {(replyTo!==undefined||editReply!==null)&&<Pressable onPress={()=>{setReplyTo(undefined);setEditReply(null);setReplyText('')}}><Text style={{color:palette.green}}>{editReply!==null?'Editing draft':'Replying to draft'} · Cancel ×</Text></Pressable>}
-          {attachmentMenu&&<View style={{padding:10,backgroundColor:palette.sage,borderRadius:12,gap:8}}><Text style={{color:palette.muted}}>Images · GIFs · Voice notes · Book sharing</Text><Text style={{...typography.caption,color:palette.muted}}>Attachments are not connected yet.</Text></View>}
+          {attachmentMenu&&<View style={{padding:10,backgroundColor:palette.sage,borderRadius:12,gap:8}}><Text style={{color:palette.muted}}>{premiumMessaging?'Image sharing':'Image sharing · Premium only'}</Text>{premiumMessaging&&<Pressable accessibilityRole="switch" accessibilityState={{checked:viewOnce}} onPress={()=>setViewOnce(v=>!v)}><Text style={{color:palette.green}}>View once: {viewOnce?'On':'Off'}</Text></Pressable>}<Text style={{...typography.caption,color:palette.muted}}>Image uploads are not connected. Downloads are not offered.</Text></View>}
           <View style={{flexDirection:'row',alignItems:'center',gap:8}}>
-            <Pressable accessibilityLabel="Attachment options" onPress={()=>setAttachmentMenu(v=>!v)}><Ionicons name="attach-outline" size={26} color={palette.green}/></Pressable>
+            <Pressable accessibilityLabel="Image sharing options" onPress={()=>setAttachmentMenu(v=>!v)}><Ionicons name="attach-outline" size={26} color={palette.green}/></Pressable>
             <TextInput accessibilityLabel="Conversation draft" placeholder="Write a draft…" placeholderTextColor={palette.muted} value={replyText} onChangeText={setReplyText} multiline maxLength={2000} style={[inputStyle,{flex:1,maxHeight:100}]}/>
             <Pressable accessibilityLabel="Save unsent draft" disabled={!replyText.trim()} onPress={addReply}><Ionicons name="checkmark-circle-outline" size={28} color={replyText.trim()?palette.green:palette.muted}/></Pressable>
           </View>
