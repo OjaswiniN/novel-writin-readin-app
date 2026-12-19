@@ -45,7 +45,7 @@ export function ExploreScreen() {
   const moods=['Comforting','Heartbreaking','Suspenseful','Funny','Romantic','Dark'];
   const moodTerms:Record<string,string[]>={Comforting:['comfort','cozy','wholesome','healing'],Heartbreaking:['heartbreak','sad','tragic','angst'],Suspenseful:['suspense','thriller','mystery'],Funny:['comedy','humor','funny'],Romantic:['romance','romantic','love'],Dark:['dark','horror','gothic']};
   const active=!!(search||genre||language||mood);
-  const filtered=searchStories(published,search).filter(b=>(!genre||b.category===genre)&&(!language||b.language?.trim()===language)&&(!mood||moodTerms[mood].some(t=>[b.category,...b.tags].join(' ').toLowerCase().includes(t))));
+  const filtered=searchStories(published,search).filter(b=>(!genre||b.category===genre)&&(!language||b.language?.trim()===language)&&(!mood||(moodTerms[mood]??[]).some(t=>[b.category,...b.tags].join(' ').toLowerCase().includes(t))));
   const results=personalized?prioritizeStories(filtered,readerSettings):filtered;
   const authors=Array.from(new Set(published.map(b=>b.author.trim()).filter(Boolean))).sort((a,b)=>a.localeCompare(b));
   const matchingAuthors=authors.filter(a=>a.toLowerCase().includes(search.toLowerCase()));
