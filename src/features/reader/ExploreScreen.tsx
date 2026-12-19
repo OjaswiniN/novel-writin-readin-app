@@ -23,10 +23,14 @@ export function ExploreScreen() {
     setQuery('');
     setGenre(''); setLanguage(''); setMood(''); setPersonalized(true);
     setSelectedBookId(null);
+    setBrowse('Stories');setAuthorName(null);
     scroll.current?.scrollTo({ y: 0, animated: false });
     navigation.setParams({ all: undefined });
   }, [params?.all, navigation]);
   const [query, setQuery] = useState('');
+  const [browse,setBrowse]=useState<'Stories'|'Authors'>('Stories');
+  const [authorName,setAuthorName]=useState<string|null>(null);
+  const [savedAuthors,setSavedAuthors]=useState<string[]>([]);
   const [genre,setGenre]=useState('');
   const [language,setLanguage]=useState('');
   const [mood,setMood]=useState('');
@@ -43,6 +47,9 @@ export function ExploreScreen() {
   const active=!!(search||genre||language||mood);
   const filtered=searchStories(published,search).filter(b=>(!genre||b.category===genre)&&(!language||b.language?.trim()===language)&&(!mood||moodTerms[mood].some(t=>[b.category,...b.tags].join(' ').toLowerCase().includes(t))));
   const results=personalized?prioritizeStories(filtered,readerSettings):filtered;
+  const authors=Array.from(new Set(published.map(b=>b.author.trim()).filter(Boolean))).sort((a,b)=>a.localeCompare(b));
+  const matchingAuthors=authors.filter(a=>a.toLowerCase().includes(search.toLowerCase()));
+  const authorBooks=published.filter(b=>b.author.trim()===authorName);
   const selectedBook = published.find((book) => book.id === selectedBookId);
 
   return (
@@ -51,6 +58,10 @@ export function ExploreScreen() {
         <View style={styles.content}>
           <Text accessibilityRole="header" style={styles.title}>Explore</Text>
           <ReaderSearchField value={query} onChangeText={setQuery} />
+          <View style={styles.tags}>{(['Stories','Authors'] as const).map(t=><Pressable key={t} accessibilityRole="button" accessibilityState={{selected:browse===t}} onPress={()=>{setBrowse(t);setAuthorName(null)}} style={[styles.tag,browse===t&&styles.activeTag]}><Text style={[styles.tagLabel,browse===t&&styles.activeLabel]}>{t}</Text></Pressable>)}</View>
+          {browse==='Authors'?<View style={styles.section}>
+            {authorName?<><Pressable onPress={()=>setAuthorName(null)}><Text style={styles.tagLabel}>‹ All authors</Text></Pressable><View style={styles.discovery}><Text style={styles.title}>{authorName}</Text><Text style={styles.resultCount}>{authorBooks.length} catalog {authorBooks.length===1?'story':'stories'}</Text><Pressable accessibilityRole="button" onPress={()=>setSavedAuthors(old=>old.includes(authorName)?old.filter(a=>a!==authorName):[...old,authorName])} style={styles.tag}><Text style={styles.tagLabel}>{savedAuthors.includes(authorName)?'Remove from saved authors':'Save author for this session'}</Text></Pressable><Text style={styles.resultCount}>Catalog collection only. Verified profile, followers and messaging are not connected.</Text></View><Text style={styles.sectionTitle}>Stories by {authorName}</Text>{authorBooks.map(book=><StoryRow key={book.id} book={book} onOpen={()=>setSelectedBookId(book.id)}/>)}</>:<><Text style={styles.sectionTitle}>Discover authors</Text><Text style={styles.resultCount}>Browse author names from the published catalog. Names are not verified account identities.</Text>{matchingAuthors.length?matchingAuthors.map(a=><Pressable key={a} accessibilityRole="button" onPress={()=>setAuthorName(a)} style={styles.discovery}><Text style={styles.sectionTitle}>{a}</Text><Text style={styles.resultCount}>{published.filter(b=>b.author.trim()===a).length} stories{savedAuthors.includes(a)?' · Saved for this session':''}</Text></Pressable>):<ExploreNotice icon="search-outline" text="No matching authors"/>}</>}
+          </View>:<>
           <View style={styles.discovery}>
             <Text style={styles.sectionTitle}>Find your next favourite story</Text>
             <Text style={styles.resultCount}>Explore by mood, genre or language.</Text>
@@ -102,6 +113,7 @@ export function ExploreScreen() {
               ))}
             </View>
           )}
+          </>}
         </View>
       </ScrollView>
       {selectedBook && <StoryDetails book={selectedBook} onClose={() => setSelectedBookId(null)} />}
