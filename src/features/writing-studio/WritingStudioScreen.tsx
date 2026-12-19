@@ -36,6 +36,7 @@ export function WritingStudioScreen() {
       const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1, allowsEditing: false, base64: true });
       if (result.canceled) return;
       const asset = result.assets[0];
+      if (!asset) { setStatus('No media selected'); return; }
       const mime = asset.mimeType || (asset.uri.toLowerCase().endsWith('.gif') ? 'image/gif' : 'image/jpeg');
       if (kind === 'gif' && mime !== 'image/gif') { setStatus('Choose a GIF file'); return; }
       if (!asset.base64 && !asset.uri.startsWith('data:')) { setStatus('Unable to persist this media'); return; }
