@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { paragraphs } from '../writer/paragraphs';
 import type { Chapter } from '../../shared/types/domain';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, type ReactNode } from 'react';
 import { Modal, ScrollView, Text, View, Pressable, TextInput, Animated, AccessibilityInfo } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useApp } from '../../app/AppProvider';
@@ -25,6 +25,7 @@ export function ReadingRoom({ book, close }: { book: Book; close: () => void }) 
   function ReaderButton({label,onPress,disabled=false,secondary=false}:{label:string;onPress:()=>void;disabled?:boolean;secondary?:boolean}){
     return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={{minHeight:44,justifyContent:'center',paddingHorizontal:12,borderRadius:10,backgroundColor:secondary?'transparent':c.accent,opacity:disabled?0.35:1}}><Text style={{color:secondary?c.ink:paper==='Midnight'?'#181923':'#FFFFFF',fontSize:13,fontWeight:'600'}}>{label}</Text></Pressable>
   }
+  const [commentTarget,setCommentTarget]=useState<{chapter:number;paragraph?:string}|null>(null);
   const [tools,setTools]=useState(false);
   const [focus,setFocus]=useState(false);
   const [query,setQuery]=useState('');
@@ -98,6 +99,7 @@ export function ReadingRoom({ book, close }: { book: Book; close: () => void }) 
     }catch{setAnnotationStatus('Could not save. Please retry.')}finally{setAnnotationBusy(false)}
   }
   const page = pages[position] ?? pages[0]!;
+  const chapterStart=pages.reduce((start,p,i)=>i<=position&&p.start===0?i:start,0);
   const track = cloud.session && /^(sample|public|story)-/.test(book.id);
   async function go(next: number, exit = false, finish = false) {
     if (busy||navigating.current) return;
@@ -122,7 +124,7 @@ export function ReadingRoom({ book, close }: { book: Book; close: () => void }) 
     }
   }
   useEffect(()=>{scrollY.current=0;scrollRef.current?.scrollTo({y:0,animated:false})},[position]);
-  useEffect(()=>{if(!autoScroll||settings||tools||contents||selection)return;const timer=setInterval(()=>{scrollY.current+=scrollSpeed/10;scrollRef.current?.scrollTo({y:scrollY.current,animated:false})},100);return()=>clearInterval(timer)},[autoScroll,scrollSpeed,settings,tools,contents,selection,position]);
+  useEffect(()=>{if(!autoScroll||settings||tools||contents||selection||commentTarget)return;const timer=setInterval(()=>{scrollY.current+=scrollSpeed/10;scrollRef.current?.scrollTo({y:scrollY.current,animated:false})},100);return()=>clearInterval(timer)},[autoScroll,scrollSpeed,settings,tools,contents,selection,commentTarget,position]);
   useEffect(()=>{if(!autoScroll||!sleepMinutes)return;const timer=setTimeout(()=>setAutoScroll(false),sleepMinutes*60000);return()=>clearTimeout(timer)},[autoScroll,sleepMinutes]);
   return (
     <Modal onRequestClose={() => void go(position, true)}>
@@ -138,7 +140,7 @@ export function ReadingRoom({ book, close }: { book: Book; close: () => void }) 
           </View>}
           {!!markError&&<Text style={{color:c.ink}}>{markError}</Text>}
           {tools&&!focus&&<View style={{padding:12,borderRadius:12,borderWidth:1,borderColor:c.border,gap:8}}>
-            <View style={{flexDirection:'row',flexWrap:'wrap',gap:4}}>{(tool==='Menu'?['Search','Bookmarks','Ask the book','Translate','Recap','Characters','Listen','Focus','Offline reading']:['Menu']).map(t=><ReaderButton key={t} secondary label={t} onPress={()=>{if(t==='Focus'){setFocus(true);setTools(false)}else setTool(t)}}/>)}</View>
+            <View style={{flexDirection:'row',flexWrap:'wrap',gap:4}}>{(tool==='Menu'?['Search','Bookmarks','Ask the book','Translate','Recap','Characters','Listen','Focus','Offline reading','Chapter comments']:['Menu']).map(t=><ReaderButton key={t} secondary label={t} onPress={()=>{if(t==='Focus'){setFocus(true);setTools(false)}else if(t==='Chapter comments'){setCommentTarget({chapter:chapterStart});setTools(false);setAutoScroll(false)}else setTool(t)}}/>)}</View>
             {tool==='Menu'?null:tool==='Search'?<><TextInput value={query} onChangeText={setQuery} placeholder="Find in book" placeholderTextColor={c.muted} style={{color:c.ink,borderWidth:1,borderColor:c.border,padding:10,borderRadius:8}}/><ScrollView style={{maxHeight:140}}>{query.trim().length>1&&pages.map((p,i)=>p.body.toLowerCase().includes(query.trim().toLowerCase())?<ReaderButton key={i} secondary label={p.title+' · Page '+(i+1)} onPress={()=>{setTools(false);void go(i)}}/>:null)}</ScrollView></>:tool==='Bookmarks'?<ScrollView style={{maxHeight:140}}>{marks.length?marks.filter(n=>n<pages.length).map(n=><ReaderButton key={n} secondary label={pages[n].title+' · Page '+(n+1)} onPress={()=>{setTools(false);void go(n)}}/>):<Text style={{color:c.muted}}>No bookmarks yet.</Text>}</ScrollView>:<><Text style={{color:c.ink,fontWeight:'600'}}>{tool}</Text><Text style={{color:c.muted}}>{tool==='Ask the book'?'Planned: answers limited to your reading position.':tool==='Transitions'?'Planned: page curl, slide, fade and continuous scroll.':tool==='Characters'?'Planned: spoiler-free character directory.':tool==='Recap'?'Planned: recap of previously read chapters.':'This service is not connected yet.'}</Text></>}
           </View>}
           {settings&&<ScrollView style={{maxHeight:340}} contentContainerStyle={{gap:10,padding:12,borderWidth:1,borderColor:c.border,borderRadius:14}}>
@@ -163,6 +165,7 @@ export function ReadingRoom({ book, close }: { book: Book; close: () => void }) 
             <View style={{flexDirection:'row',gap:12}}>{['#F6E3A0','#E9B8CD','#C8DDB6','#C9B8E8','#B8DCE8'].map(color=><Pressable key={color} accessibilityLabel={'Highlight '+color} disabled={annotationBusy} onPress={()=>void saveAnnotation('Highlights',color)} style={{width:30,height:30,borderRadius:15,backgroundColor:color,borderWidth:1,borderColor:c.border}}/>)}</View>
             <TextInput value={note} onChangeText={setNote} placeholder="Private note or vocabulary word" placeholderTextColor={c.muted} style={{color:c.ink,borderColor:c.border,borderWidth:1,borderRadius:8,padding:8}}/>
             <View style={{flexDirection:'row',flexWrap:'wrap'}}><ReaderButton secondary disabled={annotationBusy} label="Save quote" onPress={()=>void saveAnnotation('Quotes')}/><ReaderButton secondary disabled={annotationBusy||!note.trim()} label="Save note" onPress={()=>void saveAnnotation('Notes')}/><ReaderButton secondary disabled={annotationBusy||!note.trim()} label="Save vocabulary" onPress={()=>void saveAnnotation('Vocabulary')}/></View>
+            <ReaderButton secondary label="Paragraph comments" onPress={()=>{setCommentTarget({chapter:chapterStart,paragraph:page.start+':'+selection.index});setSelection(null);setAutoScroll(false)}}/>
             {!!annotationStatus&&<Text style={{color:c.muted}}>{annotationStatus}</Text>}
           </View>}
           <Animated.View style={{flex:1,opacity:motion,transform:[{translateX:transition==='Slide'&&!reduced?motion.interpolate({inputRange:[0,1],outputRange:[18,0]}):0}]}}>
@@ -233,6 +236,8 @@ export function ReadingRoom({ book, close }: { book: Book; close: () => void }) 
           </ScrollView>
           {ruler&&<View pointerEvents="none" style={{position:'absolute',top:'45%',left:0,right:0,height:36,borderTopWidth:1,borderBottomWidth:1,borderColor:c.accent,backgroundColor:'#9271B018'}}/>}
           </Animated.View>
+          {!focus&&<ReaderButton secondary label="Chapter comments" onPress={()=>{setCommentTarget({chapter:chapterStart});setAutoScroll(false)}}/>}
+          {commentTarget&&<CommentDraftPanel key={(cloud.session?.id??'guest')+'/'+book.id+'/'+commentTarget.chapter+'/'+(commentTarget.paragraph??'chapter')} account={cloud.session?.id} storageId={book.id+'/'+commentTarget.chapter+'/'+(commentTarget.paragraph??'chapter')} paragraph={!!commentTarget.paragraph} colors={c} close={()=>setCommentTarget(null)}/>}
           {autoScroll&&<ReaderButton secondary label="Pause auto-scroll" onPress={()=>setAutoScroll(false)}/>}
           {!!error && <Text style={{ color: c.ink }}>{error}</Text>}
           <View style={{flexDirection:'row',gap:3,height:4}}>{pages.map((p,i)=>p.start===0?<View key={i} style={{flex:1,height:4,backgroundColor:i<=position?c.accent:c.border,borderRadius:2}}/>:null)}</View>
@@ -265,4 +270,17 @@ export function ReadingRoom({ book, close }: { book: Book; close: () => void }) 
       </SafeAreaView>
     </Modal>
   );
+}
+
+type CommentDraft={id:string;body:string;parent?:string;spoiler:boolean;reaction?:string;sticker?:string};
+function CommentDraftPanel({account,storageId,paragraph,colors:c,close}:{account?:string;storageId:string;paragraph:boolean;colors:{surface:string;ink:string;muted:string;accent:string;border:string};close:()=>void}){
+ const key='@taleo/comment-drafts/'+encodeURIComponent(account??'guest')+'/'+encodeURIComponent(storageId);
+ const [items,setItems]=useState<CommentDraft[]>([]);const [ready,setReady]=useState(false);const [busy,setBusy]=useState(false);const [body,setBody]=useState('');const [spoiler,setSpoiler]=useState(false);const [parent,setParent]=useState<string|undefined>();const [sticker,setSticker]=useState('');const [revealed,setRevealed]=useState<string[]>([]);const [error,setError]=useState('');
+ useEffect(()=>{let active=true;if(account)AsyncStorage.getItem(key).then(raw=>{if(active){const v=JSON.parse(raw??'[]');setItems(Array.isArray(v)?v:[]);setReady(true)}}).catch(()=>{if(active)setError('Could not load drafts.')});return()=>{active=false}},[key,account]);
+ const blocked=(s:string)=>/(?:https?:|www\.|(?:[a-z0-9-]+\.)+(?:com|net|org|in|io|co|app|me|uk|link)\b|taleo:\/\/|\b(?:book|story)\s*link\b)/i.test(s.normalize('NFKC').replace(/[\u200B-\u200D\uFEFF]/g,''));
+ async function persist(next:CommentDraft[]){if(!ready||busy||!account)return false;setBusy(true);try{await AsyncStorage.setItem(key,JSON.stringify(next));setItems(next);setError('');return true}catch{setError('Could not save draft.');return false}finally{setBusy(false)}}
+ async function add(){if((!body.trim()&&!sticker)||blocked(body))return;const ok=await persist([...items,{id:Date.now().toString(),body:body.trim(),parent,spoiler,sticker:sticker||undefined}]);if(ok){setBody('');setParent(undefined);setSpoiler(false);setSticker('')}}
+ const button=(label:string,action:()=>void,disabled=false)=><Pressable accessibilityRole="button" disabled={disabled} onPress={action} style={{padding:10,opacity:disabled?0.4:1}}><Text style={{color:c.accent,fontWeight:'600'}}>{label}</Text></Pressable>;
+ function renderItem(item:CommentDraft,depth=0):ReactNode{return <View key={item.id} style={{marginLeft:Math.min(depth,3)*12,borderLeftWidth:depth?1:0,borderColor:c.border,padding:8,gap:4}}><Text style={{color:c.muted}}>You · Private draft</Text>{item.spoiler&&!revealed.includes(item.id)?button('Spoiler · Tap to reveal',()=>setRevealed(v=>[...v,item.id])):<Text style={{color:c.ink}}>{item.body} {item.sticker}</Text>}<View style={{flexDirection:'row',flexWrap:'wrap'}}>{['❤️','😂','😢','👏'].map(e=><Pressable key={e} disabled={busy} onPress={()=>void persist(items.map(v=>v.id===item.id?{...v,reaction:v.reaction===e?undefined:e}:v))} style={{padding:8,borderWidth:item.reaction===e?1:0,borderColor:c.accent}}><Text>{e}</Text></Pressable>)}{button('Reply',()=>setParent(item.id))}</View>{items.filter(v=>v.parent===item.id).map(v=>renderItem(v,depth+1))}</View>}
+ return <Modal transparent animationType="fade" onRequestClose={close}><View style={{flex:1,justifyContent:'flex-end',backgroundColor:'#0007'}}><SafeAreaView style={{backgroundColor:c.surface,maxHeight:'85%',borderTopLeftRadius:20,borderTopRightRadius:20,padding:16,gap:8}}><View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}><Text style={{color:c.ink,fontSize:18,fontWeight:'700'}}>{paragraph?'Paragraph comments':'Chapter comments'}</Text>{button('Close',close)}</View><Text style={{color:c.muted}}>Private comment drafts. Live discussions and author permissions are not connected.</Text><ScrollView style={{maxHeight:260}}>{items.filter(v=>!v.parent).map(v=>renderItem(v))}{!items.length&&<Text style={{color:c.muted}}>No comment drafts yet.</Text>}</ScrollView>{!account?<Text style={{color:c.muted}}>Sign in to save comment drafts.</Text>:<>{parent&&button('Replying to a draft · Cancel',()=>setParent(undefined))}<TextInput multiline maxLength={1500} value={body} onChangeText={setBody} placeholder="Share your thoughts" placeholderTextColor={c.muted} style={{color:c.ink,borderWidth:1,borderColor:c.border,borderRadius:10,padding:10}}/><View style={{flexDirection:'row',flexWrap:'wrap'}}>{['😊','❤️','😂','😭','✨'].map(e=><Pressable key={e} onPress={()=>setBody(v=>(v+e).slice(0,1500))} style={{padding:8}}><Text>{e}</Text></Pressable>)}{button('GIF',()=>{},true)}{button(spoiler?'Spoiler on':'Mark spoiler',()=>setSpoiler(!spoiler))}</View><View style={{flexDirection:'row',flexWrap:'wrap'}}>{['📚','🌙','💜','🔥'].map(e=><Pressable key={e} onPress={()=>setSticker(sticker===e?'':e)} style={{padding:8,borderWidth:sticker===e?1:0,borderColor:c.accent}}><Text>{e}</Text></Pressable>)}</View>{blocked(body)&&<Text accessibilityRole="alert" style={{color:c.ink}}>Links and book promotions are not allowed in comments.</Text>}{button(busy?'Saving…':'Save comment draft',()=>void add(),!ready||busy||blocked(body)||(!body.trim()&&!sticker))}</>}{!!error&&<Text accessibilityRole="alert" style={{color:c.ink}}>{error}</Text>}</SafeAreaView></View></Modal>
 }
