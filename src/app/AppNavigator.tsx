@@ -10,6 +10,7 @@ import { NotificationScreen } from '../features/reader/NotificationScreen';
 import { BookReaderScreen } from '../features/reader/BookReaderScreen';
 import { ProfileScreen } from '../features/profile/ProfileScreen';
 import { WriterHomeScreen } from '../features/writer/WriterHomeScreen';
+import { WritingStudioScreen } from '../features/writing-studio/WritingStudioScreen';
 import { WriterBookEditorScreen } from '../features/writer/WriterBookEditorScreen';
 import { platformFont, spacing } from '../shared/design/theme';
 import type { AppMode } from '../shared/types/domain';
@@ -41,7 +42,7 @@ function ReaderNavigator() {
   return <ReaderTabs.Navigator screenOptions={{ headerShown: false, tabBarActiveTintColor: colors.ink, tabBarInactiveTintColor: colors.muted, tabBarLabelStyle: { fontSize: 11 } }}><ReaderTabs.Screen name="Home" component={ReaderHomeScreen} options={{ tabBarIcon: tabIcon('home-outline') }} /><ReaderTabs.Screen name="Explore" component={ExploreScreen} options={{ tabBarIcon: tabIcon('compass-outline') }} /><ReaderTabs.Screen name="Library" component={LibraryScreen} options={{ tabBarIcon: tabIcon('library-outline') }} /><ReaderTabs.Screen name="Notification Feed" component={NotificationScreen} options={{ tabBarIcon: tabIcon('notifications-outline') }} /><ReaderTabs.Screen name="Profile" component={ProfileScreen} options={{ tabBarIcon: tabIcon('person-outline') }} /><ReaderTabs.Screen name="Book reader" component={BookReaderScreen} options={{ tabBarButton: () => null }} /></ReaderTabs.Navigator>; }
 function WriterNavigator() {
   const { colors } = useAppTheme();
-  return <WriterTabs.Navigator screenOptions={{ headerShown: false, tabBarActiveTintColor: colors.accent }}><WriterTabs.Screen name="Workspace" component={WriterHomeScreen} /><WriterTabs.Screen name="Drafts" component={WriterBookEditorScreen} /><WriterTabs.Screen name="Profile" component={ProfileScreen} /></WriterTabs.Navigator>; }
+  return <WriterTabs.Navigator screenOptions={{ headerShown: false, tabBarActiveTintColor: colors.accent }}><WriterTabs.Screen name="Workspace" component={WriterHomeScreen} /><WriterTabs.Screen name="Drafts" component={WriterBookEditorScreen} /><WriterTabs.Screen name="Studio" component={WritingStudioScreen} /><WriterTabs.Screen name="Profile" component={ProfileScreen} /></WriterTabs.Navigator>; }
 
 export function AppNavigator() {
   const styles = useStyles();
