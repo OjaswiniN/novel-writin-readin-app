@@ -1,7 +1,7 @@
 import { paragraphs } from '../writer/paragraphs';
 import type { Chapter } from '../../shared/types/domain';
 import { useState } from 'react';
-import { Modal, ScrollView, Text, View } from 'react-native';
+import { Modal, ScrollView, Text, View, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useApp } from '../../app/AppProvider';
 import type { Book } from '../../shared/types/domain';
@@ -11,7 +11,15 @@ import { typography } from '../../shared/design/theme';
 
 export function ReadingRoom({ book, close }: { book: Book; close: () => void }) {
   const { cloud } = useApp();
-  const { colors: c } = useAppTheme();
+  const { colors: base } = useAppTheme();
+  const [paper,setPaper]=useState('Original');
+  const [settings,setSettings]=useState(false);
+  const [contents,setContents]=useState(false);
+  const [font,setFont]=useState('Original');
+  const [line,setLine]=useState(0);
+  const [margin,setMargin]=useState(8);
+  const papers:Record<string,{surface:string;ink:string;muted:string;accent:string;border:string}>={White:{surface:'#FFFFFF',ink:'#20202B',muted:'#625E68',accent:'#604080',border:'#DDD8E0'},Sepia:{surface:'#F4E9D5',ink:'#392C20',muted:'#75614C',accent:'#805735',border:'#D9C7AD'},Lavender:{surface:'#F1EAF7',ink:'#30213F',muted:'#665775',accent:'#704B92',border:'#D8CBE6'},Midnight:{surface:'#181923',ink:'#E8E4EF',muted:'#B9B3C8',accent:'#C9A8F2',border:'#393748'}};
+  const c={...base,...papers[paper]};
   const pages = (
     book.chapters?.length ? book.chapters : [{ title: book.title, body: book.description }]
   ).flatMap((chapter, i) => {
@@ -56,13 +64,19 @@ export function ReadingRoom({ book, close }: { book: Book; close: () => void }) 
           <View style={[row, { justifyContent: 'space-between' }]}>
             <Button secondary label="Close" onPress={() => (error ? close() : void go(position, true))} />
             <View style={row}>
+              <Button secondary label="Contents" onPress={()=>setContents(!contents)} />
+              <Button secondary label="Aa" onPress={()=>setSettings(!settings)} />
               <Button secondary label="A−" onPress={() => setSize(Math.max(15, size - 2))} />
               <Button secondary label="A+" onPress={() => setSize(Math.min(31, size + 2))} />
             </View>
           </View>
+          {settings&&<View style={{gap:10,padding:12,borderWidth:1,borderColor:c.border,borderRadius:14}}>
+            {([{label:'Paper',values:['Original','White','Sepia','Lavender','Midnight'],selected:paper,change:setPaper},{label:'Font',values:['Original','Serif','Sans','Mono'],selected:font,change:setFont},{label:'Line spacing',values:['Original','Compact','Comfortable','Wide'],selected:line===0?'Original':line===1.4?'Compact':line===1.8?'Comfortable':'Wide',change:(v:string)=>setLine(v==='Original'?0:v==='Compact'?1.4:v==='Comfortable'?1.8:2.2)},{label:'Margins',values:['Narrow','Medium','Wide'],selected:margin===8?'Narrow':margin===24?'Medium':'Wide',change:(v:string)=>setMargin(v==='Narrow'?8:v==='Medium'?24:40)}]).map(group=><View key={group.label} style={{gap:6}}><Text style={{color:c.ink,fontWeight:'600'}}>{group.label}</Text><View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>{group.values.map(v=><Pressable key={v} accessibilityRole="button" accessibilityState={{selected:group.selected===v}} onPress={()=>group.change(v)} style={{padding:9,borderRadius:18,borderWidth:1,borderColor:group.selected===v?c.accent:c.border}}><Text style={{color:c.ink}}>{v}</Text></Pressable>)}</View></View>)}
+          </View>}
+          {contents&&<ScrollView style={{maxHeight:180}}>{pages.map((p,i)=>p.start===0?<Pressable key={i} disabled={busy} onPress={()=>{setContents(false);void go(i)}} style={{padding:12,borderBottomWidth:1,borderColor:c.border}}><Text style={{color:c.ink}}>{p.title}</Text></Pressable>:null)}</ScrollView>}
           <ScrollView
             key={position}
-            contentContainerStyle={{ paddingHorizontal: 8, gap: 18, paddingVertical: 24 }}
+            contentContainerStyle={{ paddingHorizontal: margin, gap: 18, paddingVertical: 24 }}
           >
             <Text style={[typography.caption, { color: c.accent }]}>
               {book.author} / {book.title}
@@ -75,7 +89,7 @@ export function ReadingRoom({ book, close }: { book: Book; close: () => void }) 
                   selectable
                   style={{
                     fontFamily:
-                      page.chapter.font === 'Manrope'
+                      font==='Serif'?'serif':font==='Sans'?'Manrope_400Regular':font==='Mono'?'monospace':page.chapter.font === 'Manrope'
                         ? 'Manrope_400Regular'
                         : page.chapter.font === 'Mono'
                           ? 'monospace'
@@ -83,7 +97,7 @@ export function ReadingRoom({ book, close }: { book: Book; close: () => void }) 
                             ? 'serif'
                             : 'PlayfairDisplay_500Medium',
                     fontSize: style.header ? size * 1.4 : size,
-                    lineHeight: size * (page.chapter.spacing ?? 1.8),
+                    lineHeight: size * (line || page.chapter.spacing || 1.8),
                     color: c.ink,
                     textAlign:
                       style.align === 'center' ? 'center' : style.align === 'right' ? 'right' : 'left',
