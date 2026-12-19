@@ -20,10 +20,11 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api/v1/community/{role}/groups")
 class CommunityGroupController {
     private final JdbcTemplate jdbc;
+    private final PrivacyRules privacy;
     private final boolean creationEnabled;
     private final SecureRandom random=new SecureRandom();
-    CommunityGroupController(JdbcTemplate jdbc,@Value("${taleo.community.creation-enabled:false}") boolean creationEnabled) {
-        this.jdbc=jdbc;this.creationEnabled=creationEnabled;
+    CommunityGroupController(JdbcTemplate jdbc,PrivacyRules privacy,@Value("${taleo.community.creation-enabled:false}") boolean creationEnabled) {
+        this.jdbc=jdbc;this.privacy=privacy;this.creationEnabled=creationEnabled;
     }
     record GroupInput(@NotBlank @Size(max=100) String name,@NotNull @Size(max=1000) String description,
         @NotBlank @Pattern(regexp="public|private") String visibility,@NotNull Boolean approvalRequired,@NotNull Boolean memberInvites) {}
@@ -177,6 +178,7 @@ class CommunityGroupController {
         Target target=one(jdbc.query("select account_id,role from role_profiles where role=? and handle=?",
             (rs,n)->new Target(rs.getObject(1,UUID.class),rs.getString(2)),input.profileRole(),input.handle().toLowerCase(Locale.ROOT)));
         if(isMember(id,target)) return;
+        privacy.contact(account,role,target.account(),target.role(),false);
         jdbc.update("delete from group_invitations where group_id=? and expires_at<=now()",id);
         if(jdbc.queryForObject("select count(*) from group_invitations where group_id=?",Long.class,id)>=200)
             throw error(HttpStatus.CONFLICT,"Too many pending invitations");
