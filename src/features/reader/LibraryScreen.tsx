@@ -14,9 +14,9 @@ import { librarySortOptions, sortLibraryBooks, type LibrarySort } from './librar
 import { ReaderSearchField } from './ReaderSearchField';
 import { createThemedStyles, useAppTheme } from '../../shared/design/AppTheme';
 
-const tabs = ['Books', 'History', 'Lists', 'Vocabulary', 'Quotes', 'Highlights'] as const;
+const tabs = ['Books', 'History', 'Lists', 'Vocabulary', 'Quotes', 'Highlights', 'Downloads', 'Personal books'] as const;
 type Tab = (typeof tabs)[number];
-type NoteTab = Exclude<Tab, 'Books' | 'History'>;
+type NoteTab = Exclude<Tab, 'Books' | 'History' | 'Downloads' | 'Personal books'>;
 type IconName = keyof typeof Ionicons.glyphMap;
 
 const notes = {
@@ -93,7 +93,6 @@ export function LibraryScreen() {
             </View>
           </View>
 
-          <LocalPdf />
           <CloudAccount open />
           {!!cloud.session && (
             <>
@@ -259,6 +258,21 @@ export function LibraryScreen() {
                     />
                   )}
                 </>
+              ) : tab === 'Downloads' ? (
+                <View style={styles.noteList}>
+                  <Text style={styles.title}>Downloads</Text>
+                  <Text style={styles.count}>Read offline inside Taleo. Offline storage is not connected yet.</Text>
+                  <LibraryEmpty icon="download-outline" text="No offline downloads yet."/>
+                  <Text style={styles.count}>Complete book PDF · Premium</Text>
+                  <Text style={styles.count}>PDF export requires Premium, a completed book and author permission. Export is not available yet.</Text>
+                </View>
+              ) : tab === 'Personal books' ? (
+                <View style={styles.noteList}>
+                  <Text style={styles.title}>Personal books</Text>
+                  <Text style={styles.count}>Private files stay on this device. PDF import is free.</Text>
+                  <LocalPdf />
+                  <Text style={styles.count}>Persistent imports, EPUB, TXT and mobile file import are not available yet.</Text>
+                </View>
               ) : tab === 'History' ? (
                 <View style={styles.noteList}>
                   <Text style={styles.count}>Private · reading progress from saved books</Text>
