@@ -169,7 +169,7 @@ export function AppProvider({ children }: PropsWithChildren) {
       cloud,
       activeMode,
       readerProfile: accountId
-        ? accountProfile?.id === profileId
+        ? accountProfile && accountProfile.id === profileId
           ? accountProfile.profile
           : { ...emptyReaderProfile, name: cloud.session?.name ?? '' }
         : readerProfile,
