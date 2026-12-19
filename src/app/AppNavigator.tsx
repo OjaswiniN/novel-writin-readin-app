@@ -1,3 +1,5 @@
+import { WriterHomeScreen } from '../features/writer/WriterHomeScreen';
+import { WriterBookEditorScreen } from '../features/writer/WriterBookEditorScreen';
 import {useEffect} from 'react';
 import {CloudAccount} from '../features/profile/CloudAccount';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
@@ -75,8 +77,14 @@ function ReaderNavigator() {
   </ReaderTabs.Navigator>;
 }
 function WriterNavigator() {
-  const { colors } = useAppTheme();
-  return <WriterTabs.Navigator screenOptions={{ headerShown: false, tabBarActiveTintColor: colors.accent }}><WriterTabs.Screen name="Workspace" component={WriterWorkspaceScreen} /><WriterTabs.Screen name="Profile" component={ProfileScreen} /></WriterTabs.Navigator>; }
+  const options = useFooterOptions();
+  return <WriterTabs.Navigator screenOptions={options}>
+    <WriterTabs.Screen name="Workspace" component={WriterHomeScreen} options={{ tabBarIcon: tabIcon('create-outline') }} />
+    <WriterTabs.Screen name="Local drafts" component={WriterBookEditorScreen} options={{ tabBarIcon: tabIcon('documents-outline') }} />
+    <WriterTabs.Screen name="Manuscripts" component={WriterWorkspaceScreen} options={{ tabBarIcon: tabIcon('book-outline') }} />
+    <WriterTabs.Screen name="Profile" component={ProfileScreen} options={{ tabBarIcon: tabIcon('person-outline') }} />
+  </WriterTabs.Navigator>;
+}
 
 export function AppNavigator() {
   const styles = useStyles();
