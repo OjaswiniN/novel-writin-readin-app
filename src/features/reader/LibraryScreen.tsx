@@ -261,6 +261,7 @@ export function LibraryScreen() {
               ) : tab === 'Downloads' ? (
                 <View style={styles.noteList}>
                   <Text style={styles.title}>Downloads</Text>
+                  <OfflinePreferences />
                   <Text style={styles.count}>Read offline inside Taleo. Offline storage is not connected yet.</Text>
                   <LibraryEmpty icon="download-outline" text="No offline downloads yet."/>
                   <Text style={styles.count}>Complete book PDF · Premium</Text>
@@ -305,6 +306,20 @@ export function LibraryScreen() {
       )}
     </SafeAreaView>
   );
+}
+
+function OfflinePreferences(){
+  const styles=useStyles();
+  const {cloud}=useApp();
+  const key='@taleo/offline-preferences/'+cloud.session?.id;
+  const [prefs,setPrefs]=useState({offline:false,automatic:false,wifi:true});
+  const [ready,setReady]=useState(false);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState('');
+  useEffect(()=>{let active=true;setReady(false);setError('');setPrefs({offline:false,automatic:false,wifi:true});AsyncStorage.getItem(key).then(raw=>{if(!active)return;const p=JSON.parse(raw??'{}');setPrefs({offline:p.offline===true,automatic:p.automatic===true,wifi:p.wifi!==false});setReady(true)}).catch(()=>{if(active)setError('Could not load preferences.')});return()=>{active=false}},[key]);
+  async function toggle(field:keyof typeof prefs){if(!ready||busy)return;setBusy(true);setError('');const next={...prefs,[field]:!prefs[field]};try{await AsyncStorage.setItem(key,JSON.stringify(next));setPrefs(next)}catch{setError('Could not save preferences.')}finally{setBusy(false)}}
+  const options=[{key:'offline',label:'Offline mode',detail:'Preference only · offline engine pending'},{key:'automatic',label:'Automatic chapter downloads',detail:'Free plan: up to 10 automatically downloaded chapters'},{key:'wifi',label:'Wi-Fi only',detail:'Apply to automatic downloads when available'}] as const;
+  return <View style={styles.noteList}>{options.map(o=><Pressable key={o.key} accessibilityRole="switch" accessibilityState={{checked:prefs[o.key],disabled:!ready||busy}} disabled={!ready||busy} onPress={()=>void toggle(o.key)} style={styles.note}><View style={{flex:1}}><Text style={styles.noteText}>{o.label}</Text><Text style={styles.count}>{o.detail}</Text></View><Text style={styles.noteText}>{prefs[o.key]?'On':'Off'}</Text></Pressable>)}<Text style={styles.count}>Automatic download limit: 10 chapters on Free. Premium limit and storage usage will be connected later.</Text>{!!error&&<Text accessibilityRole="alert" style={styles.count}>{error}</Text>}</View>
 }
 
 function LibraryNotes({ tab }: { tab: NoteTab }) {
