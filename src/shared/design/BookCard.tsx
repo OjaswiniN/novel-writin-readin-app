@@ -1,14 +1,14 @@
 import type { ReactNode } from 'react';
-import { Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import type { Book } from '../types/domain';
 import { displayFont, platformFont, spacing, typography } from './theme';
 import { createThemedStyles } from './AppTheme';
 
-export function BookCard({ book, action }: { book: Book; action?: ReactNode }) {
+export function BookCard({ book, action,onOpen }: { onOpen?:()=>void; book: Book; action?: ReactNode }) {
   const styles = useStyles();
   return (
     <View style={styles.card}>
-      <View style={styles.summary} accessible accessibilityLabel={`${book.title} by ${book.author}`}>
+      <Pressable accessibilityRole="button" onPress={onOpen} style={styles.summary} accessible accessibilityLabel={`${book.title} by ${book.author}`}>
         <View style={styles.cover}><Text style={styles.coverText}>{book.title.slice(0, 1)}</Text></View>
         <View style={styles.details}>
           <Text style={styles.title}>{book.title}</Text>
@@ -16,7 +16,7 @@ export function BookCard({ book, action }: { book: Book; action?: ReactNode }) {
           <Text style={styles.category}>{book.category}</Text>
           {book.progress !== undefined && <View style={styles.progressTrack}><View style={[styles.progress, { width: `${book.progress}%` }]} /></View>}
         </View>
-      </View>
+      </Pressable>
       {action}
     </View>
   );

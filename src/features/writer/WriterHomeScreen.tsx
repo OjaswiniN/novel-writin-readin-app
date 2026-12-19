@@ -1,20 +1,458 @@
-import { Ionicons } from '@expo/vector-icons';
-import { useState } from 'react';
-import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
-import { useApp } from '../../app/AppProvider';
+import { ExportWord } from './ExportWord';
+import { Paper } from './Paper';
+import { ImportChapter } from './ImportChapter';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Text, View, Pressable, Share, Platform, useWindowDimensions } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Screen } from '../../shared/design/Screen';
-import { displayFont, platformFont, spacing, typography } from '../../shared/design/theme';
-import { createThemedStyles, useAppTheme } from '../../shared/design/AppTheme';
+import { Button, Field, row } from '../../shared/design/Controls';
+import { useAppTheme } from '../../shared/design/AppTheme';
+import { typography } from '../../shared/design/theme';
+import { useApp } from '../../app/AppProvider';
+import { CloudAccount } from '../profile/CloudAccount';
+import { call, type Work } from '../../data/cloud';
 
-export function WriterHomeScreen() {
-  const styles = useStyles();
-  const { colors } = useAppTheme();
-  const { books, saveBook, setActiveMode } = useApp(); const [showForm, setShowForm] = useState(false); const [title, setTitle] = useState(''); const [author, setAuthor] = useState('');
-  const [language, setLanguage] = useState(''); const [tags, setTags] = useState(''); const [saved, setSaved] = useState(false);
-  const publish = async () => { if (!title.trim()) return; await saveBook({ id: `book-${Date.now()}`, title: title.trim(), author: author.trim() || 'Anonymous', description: '', category: 'Fiction', language: language.trim() || undefined, tags: tags.split(',').map((tag) => tag.trim()).filter(Boolean) }); setTitle(''); setAuthor(''); setLanguage(''); setTags(''); setSaved(true); setShowForm(false); };
-  return <Screen><View style={styles.top}><View><Text style={styles.eyebrow}>WRITER MODE</Text><Text style={styles.title}>Your writing space</Text></View><Pressable onPress={() => void setActiveMode('READER')} style={styles.readerButton}><Ionicons name="arrow-back" size={15} color={colors.accent} /><Text style={styles.readerText}>Reader</Text></Pressable></View><View style={styles.profile}><View style={styles.avatar}><Text style={styles.avatarText}>W</Text></View><View><Text style={styles.profileName}>Writer workspace</Text><Text style={styles.profileMeta}>Build stories. Find your readers.</Text></View></View><View style={styles.stats}><Stat label="Published" value={`${books.length}`} /><Stat label="Readers" value="—" /><Stat label="Awards" value="—" /></View><Pressable onPress={() => setShowForm(!showForm)} style={styles.primary}><Ionicons name={showForm ? 'close' : 'add'} size={19} color={colors.white} /><Text style={styles.primaryText}>{showForm ? 'Close editor' : 'Create new book'}</Text></Pressable>{showForm && <View style={styles.card}><Text style={styles.cardTitle}>Book metadata</Text><TextInput value={title} onChangeText={setTitle} placeholder="Book title" placeholderTextColor={colors.muted} style={styles.input} /><TextInput value={author} onChangeText={setAuthor} placeholder="Author name" placeholderTextColor={colors.muted} style={styles.input} /><TextInput accessibilityLabel="Story language" value={language} onChangeText={setLanguage} placeholder="Story language (optional)" placeholderTextColor={colors.muted} style={styles.input} /><TextInput value={tags} onChangeText={setTags} placeholder="Tags: dark romance, age-gap..." placeholderTextColor={colors.muted} style={styles.input} /><Pressable onPress={() => void publish()} style={styles.save}><Text style={styles.saveText}>Save and publish</Text></Pressable></View>}<View style={styles.sectionHeader}><Text style={styles.sectionTitle}>Your books</Text><Text style={styles.sectionAction}>Manage</Text></View>{books.length ? books.map((book) => <View key={book.id} style={styles.bookRow}><View style={styles.bookIcon}><Text style={styles.bookInitial}>{book.title.slice(0, 1)}</Text></View><View style={styles.bookCopy}><Text style={styles.bookTitle}>{book.title}</Text><Text style={styles.bookMeta}>{book.tags.length ? book.tags.map((tag) => `#${tag}`).join('  ') : 'No tags added'}</Text></View><Ionicons name="chevron-forward" size={18} color={colors.muted} /></View>) : <View style={styles.empty}><Ionicons name="create-outline" size={28} color={colors.accent} /><Text style={styles.emptyTitle}>Your first story starts here</Text><Text style={styles.emptyBody}>Create a book and add discoverable tags.</Text></View>}<View style={styles.sectionHeader}><Text style={styles.sectionTitle}>Reader activity</Text><Text style={styles.sectionAction}>View all</Text></View><View style={styles.activity}><Ionicons name="chatbubble-ellipses-outline" size={21} color={colors.accent} /><Text style={styles.activityText}>{saved ? 'Your new book is ready for reader activity.' : 'Comments, votes, awards, and replies will appear here.'}</Text></View></Screen>;
+function blank(author: string): Work {
+  return {
+    id: '',
+    version: 0,
+    published: null,
+    title: '',
+    author,
+    category: 'Fiction',
+    description: '',
+    language: 'English',
+    tags: [],
+    chapters: [{ title: 'Chapter 1', body: '' }],
+  };
 }
-function Stat({ label, value }: { label: string; value: string }) {
-  const styles = useStyles();
-  return <View style={styles.stat}><Text style={styles.statValue}>{value}</Text><Text style={styles.statLabel}>{label}</Text></View>; }
-const useStyles = createThemedStyles(({ colors }) => ({ top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }, eyebrow: { ...typography.caption, fontFamily: platformFont, color: colors.accent, letterSpacing: 1.2 }, title: { ...typography.title, fontFamily: displayFont, color: colors.ink, marginTop: 4 }, readerButton: { flexDirection: 'row', gap: 4, alignItems: 'center', backgroundColor: colors.accentSoft, paddingHorizontal: spacing.sm, paddingVertical: 8, borderRadius: 18 }, readerText: { fontFamily: platformFont, color: colors.accent, fontWeight: '700', fontSize: 12 }, profile: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginVertical: spacing.xl }, avatar: { width: 52, height: 52, borderRadius: 26, backgroundColor: colors.inkFill, alignItems: 'center', justifyContent: 'center' }, avatarText: { color: colors.white, fontFamily: displayFont, fontSize: 24 }, profileName: { fontFamily: platformFont, fontWeight: '700', color: colors.ink, fontSize: 16 }, profileMeta: { fontFamily: platformFont, color: colors.muted, fontSize: 12, marginTop: 3 }, stats: { flexDirection: 'row', borderWidth: 1, borderColor: colors.border, borderRadius: 14, paddingVertical: spacing.md, marginBottom: spacing.md }, stat: { flex: 1, alignItems: 'center', borderRightWidth: 1, borderRightColor: colors.border }, statValue: { fontFamily: displayFont, fontSize: 22, color: colors.ink }, statLabel: { fontFamily: platformFont, color: colors.muted, fontSize: 10, marginTop: 2 }, primary: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6, backgroundColor: colors.accentFill, borderRadius: 22, padding: spacing.md }, primaryText: { fontFamily: 'Manrope_700Bold', color: colors.white }, card: { padding: spacing.md, borderWidth: 1, borderColor: colors.border, borderRadius: 14, marginTop: spacing.md }, cardTitle: { fontFamily: platformFont, fontWeight: '700', color: colors.ink, marginBottom: spacing.sm }, input: { borderBottomWidth: 1, borderBottomColor: colors.border, paddingVertical: spacing.sm, fontFamily: platformFont, color: colors.ink }, save: { alignItems: 'center', backgroundColor: colors.inkFill, borderRadius: 20, padding: spacing.sm, marginTop: spacing.md }, saveText: { fontFamily: 'Manrope_700Bold', color: colors.white }, sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: spacing.xl, marginBottom: spacing.sm }, sectionTitle: { ...typography.heading, color: colors.ink }, sectionAction: { fontFamily: platformFont, color: colors.accent, fontSize: 12 }, bookRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.sm, borderWidth: 1, borderColor: colors.border, borderRadius: 13, marginBottom: spacing.sm }, bookIcon: { width: 42, height: 52, borderRadius: 7, backgroundColor: colors.accentSoft, alignItems: 'center', justifyContent: 'center' }, bookInitial: { fontFamily: displayFont, fontSize: 22, color: colors.accent }, bookCopy: { flex: 1 }, bookTitle: { fontFamily: displayFont, color: colors.ink, fontSize: 16 }, bookMeta: { fontFamily: platformFont, color: colors.muted, fontSize: 10, marginTop: 4 }, empty: { alignItems: 'center', padding: spacing.xl, borderWidth: 1, borderColor: colors.border, borderRadius: 14 }, emptyTitle: { fontFamily: platformFont, fontWeight: '700', color: colors.ink, marginTop: spacing.sm }, emptyBody: { fontFamily: platformFont, color: colors.muted, fontSize: 12, marginTop: 4 }, activity: { flexDirection: 'row', gap: spacing.sm, alignItems: 'center', padding: spacing.md, backgroundColor: colors.accentSoft, borderRadius: 13 }, activityText: { flex: 1, fontFamily: platformFont, color: colors.muted, fontSize: 12, lineHeight: 18 } }));
+export function WriterHomeScreen() {
+  const wide=useWindowDimensions().width>=880;
+  const { cloud, readerProfile, setActiveMode, books } = useApp();
+  const { colors: c } = useAppTheme();
+  const [items, setItems] = useState<Work[]>([]);
+  const [draft, setDraft] = useState<Work>();
+  const [error, setError] = useState('');
+  const token = cloud.session?.token;
+  const load = useCallback(() => {
+    let active = true;
+    if (token)
+      void call<Work[]>('works', {}, token)
+        .then((data) => {
+          if (active) {
+            setItems(data);
+            setError('');
+          }
+        })
+        .catch((e) => {
+          if (active) setError(String(e));
+        });
+    return () => {
+      active = false;
+    };
+  }, [token]);
+  useFocusEffect(load);
+  useEffect(() => {
+    setItems([]);
+    setDraft(undefined);
+  }, [token]);
+  const local = books.filter((b) => b.id.startsWith('draft-') && b.deviceOwner === cloud.session?.id);
+  return (
+    <SafeAreaView style={{ flex: 1, backgroundColor: c.background }} edges={['top', 'left', 'right']}>
+      <Screen>
+        <View
+          style={{
+            alignSelf: 'center',
+            maxWidth: draft ? 1220 : 960,
+            width: '100%',
+            gap: draft && !wide ? 11 : 20,
+          }}
+        >
+          {draft && token ? (
+            <Manuscript
+              initial={draft}
+              token={token}
+              done={() => {
+                setDraft(undefined);
+                load();
+              }}
+            />
+          ) : (
+            <>
+              <View style={[row, { justifyContent: 'space-between' }]}>
+                <Text style={[typography.display, { color: c.ink }]}>Your studio</Text>
+                <Button secondary label="Reader" onPress={() => void setActiveMode('READER')} />
+              </View>
+              <View style={{ backgroundColor: '#211B35', padding: 25, borderRadius: 22, gap: 14 }}>
+                <Text style={[typography.title, { color: '#fff' }]}>What happens next?</Text>
+                <Text style={[typography.body, { color: '#E8DFFF' }]}>
+                  Keep a private draft, then publish when you’re ready.
+                </Text>
+                {!!token && (
+                  <View style={row}>
+                    <Button
+                      label="New story"
+                      onPress={() => setDraft(blank(readerProfile.name || cloud.session!.name))}
+                    />
+                  </View>
+                )}
+              </View>
+              <CloudAccount open />
+              {!!token && (
+                <>
+                  <Text style={[typography.heading, { color: c.ink }]}>Manuscripts · {items.length}</Text>
+                  {!!error && <Text style={{ color: c.ink }}>{error}</Text>}
+                  {items.map((item) => (
+                    <Pressable
+                      key={item.id}
+                      accessibilityRole="button"
+                      onPress={() => setDraft(item)}
+                      style={{ padding: 20, borderRadius: 16, backgroundColor: c.surface, gap: 8 }}
+                    >
+                      <Text style={[typography.caption, { color: c.accent }]}>
+                        {item.published
+                          ? item.published === item.version
+                            ? 'Published'
+                            : 'Unpublished edits'
+                          : 'Private draft'}{' '}
+                        · Version {item.version}
+                      </Text>
+                      <Text style={[typography.title, { color: c.ink }]}>
+                        {item.title || 'Untitled story'}
+                      </Text>
+                      <Text style={[typography.caption, { color: c.muted }]}>
+                        {item.chapters.length} chapter(s) · {item.author}
+                      </Text>
+                    </Pressable>
+                  ))}
+                  {local.map((b) => (
+                    <Button
+                      key={b.id}
+                      secondary
+                      label={'Copy device draft · ' + b.title}
+                      onPress={() =>
+                        setDraft({
+                          ...blank(b.author),
+                          title: b.title,
+                          description: b.description,
+                          tags: b.tags,
+                          category: b.category,
+                          language: b.language ?? '',
+                          chapters: b.chapters ?? blank(b.author).chapters,
+                        })
+                      }
+                    />
+                  ))}
+                </>
+              )}
+            </>
+          )}
+        </View>
+      </Screen>
+    </SafeAreaView>
+  );
+}
+
+function Manuscript({ initial, token, done }: { initial: Work; token: string; done: () => void }) {
+  const { cloud } = useApp();
+  const { colors: c } = useAppTheme();
+  const wide = useWindowDimensions().width >= 880;
+  const [book, setBook] = useState(initial);
+  const [outline, setOutline] = useState(false);
+  const [focus, setFocus] = useState(false);
+  const [generation, setGeneration] = useState(0);
+  const [index, setIndex] = useState(0);
+  const [status, setStatus] = useState(initial.version ? 'Saved' : 'New draft');
+  const [busy, setBusy] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const [meta, setMeta] = useState(wide && !initial.version);
+  const [dirty, setDirty] = useState(false);
+  const [revision, setRevision] = useState<number>();
+  const locked = useRef(false);
+  const chapter = book.chapters[index]!;
+  function change(fields: Partial<Work>) {
+    setBook((old) => ({ ...old, ...fields }));
+    setDirty(true);
+    setStatus('Unsaved changes');
+    setConfirm(false);
+  }
+  function edit(fields: Partial<typeof chapter>) {
+    change({ chapters: book.chapters.map((c, i) => (i === index ? { ...c, ...fields } : c)) });
+  }
+  async function save(action: 'draft' | 'publish' | 'withdraw' = 'draft') {
+    if (locked.current) return;
+    locked.current = true;
+    setBusy(true);
+    setStatus('Saving…');
+    const snapshot = book;
+    try {
+      const result = await call<Pick<Work, 'id' | 'version' | 'published'>>(
+        'save',
+        {
+          id: book.id || undefined,
+          version: book.version,
+          book,
+          publish: action === 'publish',
+          withdraw: action === 'withdraw',
+        },
+        token,
+      );
+      setBook((current) => ({ ...current, ...result }));
+      if (snapshot === latest.current) {
+        setDirty(false);
+        setStatus(
+          action === 'publish'
+            ? 'Published'
+            : action === 'withdraw'
+              ? 'Removed from catalog'
+              : 'Saved privately',
+        );
+      } else setStatus('Unsaved changes');
+      setConfirm(false);
+      if (action !== 'draft') await cloud.refresh();
+    } catch (e) {
+      setStatus(String(e));
+    } finally {
+      locked.current = false;
+      setBusy(false);
+    }
+  }
+  const latest = useRef(book);
+  latest.current = book;
+  useEffect(() => {
+    if (!dirty || busy || status !== 'Unsaved changes') return;
+    const timer = setTimeout(() => void save(), 2200);
+    return () => clearTimeout(timer);
+  }, [book, dirty, busy, status]);
+  async function restore(version: number) {
+    try {
+      const old = await call<Work>('revision', { id: book.id, version }, token);
+      change({ ...old, id: book.id, published: book.published, version: book.version });
+      setGeneration((n) => n + 1);
+      setIndex(0);
+      setRevision(undefined);
+    } catch (e) {
+      setStatus(String(e));
+    }
+  }
+  function backup() {
+    const message = [
+      book.title,
+      book.author,
+      book.description,
+      ...book.chapters.map((ch) => ch.title + '\n\n' + ch.body),
+    ].join('\n\n');
+    if (Platform.OS !== 'web') {
+      void Share.share({ message });
+      return;
+    }
+    const url = URL.createObjectURL(new Blob([message], { type: 'text/plain' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = (book.title || 'Manuscript') + '.txt';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  }
+  const text = { color: c.ink };
+  return (
+    <>
+      <View style={[row, { justifyContent: 'space-between' }]}>
+        <View style={row}>
+          <Button label="Studio" secondary disabled={dirty || busy} onPress={done} />
+          {wide && (
+            <Button
+              label={focus ? 'Show outline' : 'Focus mode'}
+              secondary
+              onPress={() => setFocus(!focus)}
+            />
+          )}
+        </View>
+        {wide && (
+          <Text accessibilityLiveRegion="polite" style={[typography.caption, text, { flexShrink: 1 }]}>
+            {status} · v{book.version}
+          </Text>
+        )}
+        <View style={row}>
+          <Button
+            secondary
+            disabled={busy}
+            label={wide ? 'Save draft' : 'Save'}
+            onPress={() => void save()}
+          />
+          <Button disabled={busy} label="Publish" onPress={() => setConfirm(true)} />
+        </View>
+      </View>
+      {dirty && !busy && status.startsWith('Error') && (
+        <Button secondary label="Discard unsaved changes" onPress={done} />
+      )}
+      {!wide && (
+        <View style={[row, { justifyContent: 'space-between' }]}>
+          <Button
+            secondary
+            label={outline ? 'Hide outline' : 'Chapters · ' + (index + 1) + ' / ' + book.chapters.length}
+            onPress={() => setOutline(!outline)}
+          />
+          <Text
+            accessibilityLiveRegion="polite"
+            style={[typography.caption, { color: c.muted, flexShrink: 1 }]}
+          >
+            {status} · v{book.version}
+          </Text>
+        </View>
+      )}
+      {!wide && !outline && (
+        <Field
+          label="Story title"
+          value={book.title}
+          placeholder="Untitled story"
+          onChangeText={(title) => change({ title })}
+        />
+      )}
+      {confirm && (
+        <View style={{ gap: 10, padding: 16, backgroundColor: c.accentSoft, borderRadius: 14 }}>
+          <Text style={text}>
+            Make the story, pen name and all chapters public? Only publish work you have rights to share.
+          </Text>
+          <View style={row}>
+            <Button disabled={busy} label="Publish publicly" onPress={() => void save('publish')} />
+            <Button secondary label="Cancel" onPress={() => setConfirm(false)} />
+          </View>
+        </View>
+      )}
+      <View style={{ flexDirection: wide ? 'row' : 'column', gap: 22 }}>
+        {((wide && !focus) || (!wide && outline)) && (
+          <View style={{ width: wide ? 245 : '100%', gap: 12 }}>
+            <Field
+              label="Story title"
+              value={book.title}
+              placeholder="Untitled story"
+              onChangeText={(title) => change({ title })}
+            />
+            <Button
+              secondary
+              label={meta ? 'Hide details' : 'Story details'}
+              onPress={() => setMeta(!meta)}
+            />
+            {meta && (
+              <>
+                {(['author', 'description', 'category', 'language'] as const).map((key, i) => (
+                  <Field
+                    key={key}
+                    label={['Pen name', 'Synopsis', 'Category', 'Language'][i]!}
+                    value={book[key]}
+                    multiline={key === 'description'}
+                    onChangeText={(value) => change({ [key]: value })}
+                  />
+                ))}
+                <Field
+                  label="Tags"
+                  value={book.tags.join(',')}
+                  onChangeText={(value) => change({ tags: value.split(',') })}
+                />
+              </>
+            )}
+            <View style={{ gap: 6, marginTop: 10 }}>
+              <Text style={[typography.caption, { color: c.muted, letterSpacing: 1.3, marginBottom: 6 }]}>
+                CHAPTERS
+              </Text>
+              {book.chapters.map((ch, i) => (
+                <Pressable
+                  key={i}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: index === i }}
+                  onPress={() => {
+                    setIndex(i);
+                    setOutline(false);
+                  }}
+                  style={[
+                    row,
+                    {
+                      padding: 12,
+                      backgroundColor: index === i ? c.accentSoft : c.surface,
+                      borderRadius: 10,
+                    },
+                  ]}
+                >
+                  <Text style={[typography.caption, { color: c.accent }]}>
+                    {String(i + 1).padStart(2, '0')}
+                  </Text>
+                  <Text numberOfLines={1} style={[typography.caption, { color: c.ink, flex: 1 }]}>
+                    {ch.title || 'Untitled'}
+                  </Text>
+                </Pressable>
+              ))}
+              <Button
+                secondary
+                label="+ Chapter"
+                onPress={() => {
+                  change({
+                    chapters: [
+                      ...book.chapters,
+                      { title: 'Chapter ' + (book.chapters.length + 1), body: '' },
+                    ],
+                  });
+                  setIndex(book.chapters.length);
+                  setOutline(false);
+                }}
+              />
+            </View>
+          </View>
+        )}
+        <View
+          style={{
+            flex: wide ? 1 : undefined,
+            minWidth: 0,
+            gap: 12,
+            maxWidth: focus && wide ? 900 : undefined,
+            marginHorizontal: focus && wide ? 'auto' : 0,
+          }}
+        >
+          <Paper key={generation + '-' + index} chapter={chapter} edit={edit} />
+          <Text style={[typography.caption, { color: c.muted }]}>
+            {chapter.body.match(/\S+/g)?.length || 0} words · {chapter.body.length} characters
+          </Text>
+          <View style={row}>
+            <ImportChapter
+              onImport={(value) => edit({ body: chapter.body ? chapter.body + '\n\n' + value : value })}
+            />
+            <ExportWord book={book} />
+            <Button secondary label="Export text" onPress={backup} />
+            {book.version > 1 && (
+              <Button
+                secondary
+                disabled={dirty || busy}
+                label="History"
+                onPress={() => setRevision(revision ? undefined : book.version - 1)}
+              />
+            )}
+            {!!book.published && (
+              <Button secondary disabled={busy} label="Unpublish" onPress={() => void save('withdraw')} />
+            )}
+          </View>
+          {!!revision && (
+            <View style={row}>
+              <Button
+                secondary
+                disabled={revision <= 1}
+                label="Older"
+                onPress={() => setRevision(revision - 1)}
+              />
+              <Button
+                disabled={dirty || busy}
+                label={'Restore v' + revision}
+                onPress={() => void restore(revision)}
+              />
+              <Button
+                secondary
+                disabled={revision >= book.version - 1}
+                label="Newer"
+                onPress={() => setRevision(revision + 1)}
+              />
+            </View>
+          )}
+        </View>
+      </View>
+    </>
+  );
+}

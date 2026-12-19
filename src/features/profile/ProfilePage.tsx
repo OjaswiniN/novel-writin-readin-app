@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
+import {CloudAccount} from './CloudAccount';
 import { Image, Linking, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { spacing, typography } from '../../shared/design/theme';
@@ -127,6 +128,7 @@ export function ProfilePage({ profile, publicBooks, controls, followerCount, fol
             </View>
           </View>
 
+          {owner&&<CloudAccount/>}
           <View style={styles.content}>
             <View accessibilityRole="tablist" accessibilityLabel="Profile sections" style={styles.tabs}>
               {profileSections.map((item) => (
