@@ -10,6 +10,7 @@ import { NotificationScreen } from '../features/reader/NotificationScreen';
 import { BookReaderScreen } from '../features/reader/BookReaderScreen';
 import { ProfileScreen } from '../features/profile/ProfileScreen';
 import { WriterHomeScreen } from '../features/writer/WriterHomeScreen';
+import { WritingStudioScreen } from '../features/writing-studio/WritingStudioScreen';
 import { WriterBookEditorScreen } from '../features/writer/WriterBookEditorScreen';
 import { platformFont, spacing } from '../shared/design/theme';
 import type { AppMode } from '../shared/types/domain';
@@ -74,13 +75,7 @@ function ReaderNavigator() {
   </ReaderTabs.Navigator>;
 }
 function WriterNavigator() {
-  const options = useFooterOptions();
-  return <WriterTabs.Navigator screenOptions={options}>
-    <WriterTabs.Screen name="Workspace" component={WriterHomeScreen} options={{ tabBarIcon: tabIcon('create-outline') }} />
-    <WriterTabs.Screen name="Local drafts" component={WriterBookEditorScreen} options={{ tabBarIcon: tabIcon('documents-outline') }} />
-    <WriterTabs.Screen name="Profile" component={ProfileScreen} options={{ tabBarIcon: tabIcon('person-outline') }} />
-  </WriterTabs.Navigator>;
-}
+
 
 export function AppNavigator() {
   const styles = useStyles();
