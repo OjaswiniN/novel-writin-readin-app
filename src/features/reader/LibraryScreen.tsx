@@ -14,12 +14,13 @@ import { librarySortOptions, sortLibraryBooks, type LibrarySort } from './librar
 import { ReaderSearchField } from './ReaderSearchField';
 import { createThemedStyles, useAppTheme } from '../../shared/design/AppTheme';
 
-const tabs = ['Books', 'Lists', 'Vocabulary', 'Quotes'] as const;
+const tabs = ['Books', 'History', 'Lists', 'Vocabulary', 'Quotes', 'Highlights'] as const;
 type Tab = (typeof tabs)[number];
-type NoteTab = Exclude<Tab, 'Books'>;
+type NoteTab = Exclude<Tab, 'Books' | 'History'>;
 type IconName = keyof typeof Ionicons.glyphMap;
 
 const notes = {
+  Highlights: {key:'@taleo/highlights',icon:'bookmark-outline',placeholder:'Add a private highlight…',empty:'Your private highlights will appear here.'},
   Lists: {
     key: '@wrivo/reading-lists',
     icon: 'list-outline',
@@ -258,6 +259,13 @@ export function LibraryScreen() {
                     />
                   )}
                 </>
+              ) : tab === 'History' ? (
+                <View style={styles.noteList}>
+                  <Text style={styles.count}>Private · reading progress from saved books</Text>
+                  {library.filter(b=>(b.position??0)>0).map(book=><BookCard key={book.id} book={book} onOpen={()=>setPreview(book.id)}/>)}
+                  {!library.some(b=>(b.position??0)>0)&&<LibraryEmpty icon="time-outline" text="No saved books with reading progress yet."/>}
+                  <Text style={styles.count}>Unsaved story history is not connected yet.</Text>
+                </View>
               ) : (
                 <LibraryNotes key={tab} tab={tab} />
               )}
@@ -330,6 +338,12 @@ function LibraryNotes({ tab }: { tab: NoteTab }) {
     }
   }
 
+  async function removeItem(index:number) {
+    if(!items||saving)return;
+    setSaving(true);setError('');
+    const next=items.filter((_,i)=>i!==index);
+    try{await AsyncStorage.setItem(note.key,JSON.stringify(next));setItems(next)}catch{setError('Could not remove entry. Try again.')}finally{setSaving(false)}
+  }
   const canAdd = !!items && !!entry.trim() && !saving;
 
   return (
@@ -366,7 +380,7 @@ function LibraryNotes({ tab }: { tab: NoteTab }) {
             {items.map((item, index) => (
               <View key={`${item}-${index}`} style={styles.note}>
                 <Ionicons name={note.icon} size={20} color={palette.green} />
-                <Text style={styles.noteText}>{item}</Text>
+                <Text style={styles.noteText}>{item}</Text><Pressable accessibilityRole="button" accessibilityLabel="Remove entry" disabled={saving} onPress={()=>void removeItem(index)}><Ionicons name="trash-outline" size={19} color={palette.muted}/></Pressable>
               </View>
             ))}
           </View>
