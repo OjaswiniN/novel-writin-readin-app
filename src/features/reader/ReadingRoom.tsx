@@ -5,14 +5,14 @@ import { Modal, ScrollView, Text, View, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useApp } from '../../app/AppProvider';
 import type { Book } from '../../shared/types/domain';
-import { Button, row } from '../../shared/design/Controls';
+import { row } from '../../shared/design/Controls';
 import { useAppTheme } from '../../shared/design/AppTheme';
 import { typography } from '../../shared/design/theme';
 
 export function ReadingRoom({ book, close }: { book: Book; close: () => void }) {
   const { cloud } = useApp();
   const { colors: base } = useAppTheme();
-  const [paper,setPaper]=useState('Original');
+  const [paper,setPaper]=useState('White');
   const [settings,setSettings]=useState(false);
   const [contents,setContents]=useState(false);
   const [font,setFont]=useState('Original');
@@ -20,6 +20,9 @@ export function ReadingRoom({ book, close }: { book: Book; close: () => void }) 
   const [margin,setMargin]=useState(8);
   const papers:Record<string,{surface:string;ink:string;muted:string;accent:string;border:string}>={White:{surface:'#FFFFFF',ink:'#20202B',muted:'#625E68',accent:'#604080',border:'#DDD8E0'},Sepia:{surface:'#F4E9D5',ink:'#392C20',muted:'#75614C',accent:'#805735',border:'#D9C7AD'},Lavender:{surface:'#F1EAF7',ink:'#30213F',muted:'#665775',accent:'#704B92',border:'#D8CBE6'},Midnight:{surface:'#181923',ink:'#E8E4EF',muted:'#B9B3C8',accent:'#C9A8F2',border:'#393748'}};
   const c={...base,...papers[paper]};
+  function ReaderButton({label,onPress,disabled=false,secondary=false}:{label:string;onPress:()=>void;disabled?:boolean;secondary?:boolean}){
+    return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={{minHeight:44,justifyContent:'center',paddingHorizontal:12,borderRadius:10,backgroundColor:secondary?'transparent':c.accent,opacity:disabled?0.35:1}}><Text style={{color:secondary?c.ink:paper==='Midnight'?'#181923':'#FFFFFF',fontSize:13,fontWeight:'600'}}>{label}</Text></Pressable>
+  }
   const pages = (
     book.chapters?.length ? book.chapters : [{ title: book.title, body: book.description }]
   ).flatMap((chapter, i) => {
@@ -60,14 +63,14 @@ export function ReadingRoom({ book, close }: { book: Book; close: () => void }) 
   return (
     <Modal onRequestClose={() => void go(position, true)}>
       <SafeAreaView style={{ flex: 1, backgroundColor: c.surface }}>
-        <View style={{ flex: 1, maxWidth: 760, alignSelf: 'center', width: '100%', padding: 18, gap: 15 }}>
+        <View style={{ flex: 1, maxWidth: 720, alignSelf: 'center', width: '100%', padding: 20, gap: 12 }}>
           <View style={[row, { justifyContent: 'space-between' }]}>
-            <Button secondary label="Close" onPress={() => (error ? close() : void go(position, true))} />
+            <ReaderButton secondary label="Close" onPress={() => (error ? close() : void go(position, true))} />
             <View style={row}>
-              <Button secondary label="Contents" onPress={()=>setContents(!contents)} />
-              <Button secondary label="Aa" onPress={()=>setSettings(!settings)} />
-              <Button secondary label="A−" onPress={() => setSize(Math.max(15, size - 2))} />
-              <Button secondary label="A+" onPress={() => setSize(Math.min(31, size + 2))} />
+              <ReaderButton secondary label="Contents" onPress={()=>setContents(!contents)} />
+              <ReaderButton secondary label="Aa" onPress={()=>setSettings(!settings)} />
+              <ReaderButton secondary label="A−" onPress={() => setSize(Math.max(15, size - 2))} />
+              <ReaderButton secondary label="A+" onPress={() => setSize(Math.min(31, size + 2))} />
             </View>
           </View>
           {settings&&<View style={{gap:10,padding:12,borderWidth:1,borderColor:c.border,borderRadius:14}}>
@@ -76,13 +79,12 @@ export function ReadingRoom({ book, close }: { book: Book; close: () => void }) 
           {contents&&<ScrollView style={{maxHeight:180}}>{pages.map((p,i)=>p.start===0?<Pressable key={i} disabled={busy} onPress={()=>{setContents(false);void go(i)}} style={{padding:12,borderBottomWidth:1,borderColor:c.border}}><Text style={{color:c.ink}}>{p.title}</Text></Pressable>:null)}</ScrollView>}
           <ScrollView
             key={position}
-            contentContainerStyle={{ paddingHorizontal: margin, gap: 18, paddingVertical: 24 }}
+            contentContainerStyle={{ paddingHorizontal: margin, gap: 24, paddingVertical: 36 }}
           >
-            <Text style={[typography.caption, { color: c.accent }]}>
-              {book.author} / {book.title}
-            </Text>
-            <Text style={[typography.display, { color: c.ink }]}>{page.title}</Text>
-            <View style={{ gap: 9 }}>
+            <Text style={[typography.caption, { color: c.muted, textAlign:'center', letterSpacing:1.5 }]}>{book.title.toUpperCase()}</Text>
+            <Text style={[typography.display, { color: c.ink, textAlign:'center', fontFamily:'PlayfairDisplay_500Medium', marginVertical:12 }]}>{page.title}</Text>
+            <Text style={{color:c.accent,textAlign:'center',fontSize:22,marginBottom:12}}>❦</Text>
+            <View style={{ gap: 18 }}>
               {paragraphs(page.chapter, page.start, page.body.length).map(({ runs, style }, i) => (
                 <Text
                   key={i}
@@ -143,7 +145,7 @@ export function ReadingRoom({ book, close }: { book: Book; close: () => void }) 
             />
           </View>
           <View style={[row, { justifyContent: 'space-between' }]}>
-            <Button
+            <ReaderButton
               secondary
               label="Previous"
               disabled={!position || busy}
@@ -153,9 +155,9 @@ export function ReadingRoom({ book, close }: { book: Book; close: () => void }) 
               {position + 1} / {pages.length}
             </Text>
             {position + 1 === pages.length ? (
-              <Button disabled={busy} label="Finish" onPress={() => void go(0, true, true)} />
+              <ReaderButton disabled={busy} label="Finish" onPress={() => void go(0, true, true)} />
             ) : (
-              <Button disabled={busy} label="Next" onPress={() => void go(position + 1)} />
+              <ReaderButton disabled={busy} label="Next" onPress={() => void go(position + 1)} />
             )}
           </View>
         </View>
