@@ -12,8 +12,9 @@ import { ProfileLinkIcon } from './ProfileLinkIcon';
 import { describeProfileLink, platformLabels } from './profileLinks';
 
 const defaultCover = require('../reader/assets/reading-room.jpg');
-const profileSections = ['About', 'Public library'] as const;
+const profileSections = ['About', 'Public library', 'Groups', 'Activity'] as const;
 type ProfileIdentity = Pick<ReaderProfile, 'name' | 'username' | 'bio' | 'links' | 'photoUrl' | 'coverUrl'>;
+type ProfileMembership = { premiumReader?: boolean; premiumWriter?: boolean; verifiedAuthor?: boolean; hidePremiumBadges?: boolean };
 type PublicStory = Pick<Book, 'id' | 'title' | 'author' | 'description' | 'category' | 'tags'>;
 type ProfileControls = {
   mode: 'owner';
@@ -32,8 +33,9 @@ type ProfileControls = {
   onMessage?: () => void;
 };
 
-export function ProfilePage({ profile, publicBooks, controls, followerCount, followingCount, followError, onOpenBook, onOpenConnections }: {
+export function ProfilePage({ profile, publicBooks, controls, followerCount, followingCount, followError, onOpenBook, onOpenConnections, membership }: {
   profile: ProfileIdentity;
+  membership?: ProfileMembership;
   publicBooks: PublicStory[];
   controls: ProfileControls;
   followerCount: number;
@@ -90,6 +92,7 @@ export function ProfilePage({ profile, publicBooks, controls, followerCount, fol
                 <ReaderAvatar key={profile.photoUrl} photoUrl={profile.photoUrl} size={88} />
               </View>
               <Text accessibilityRole="header" style={styles.name}>{profile.name || 'Reader'}</Text>
+              {!!membership&&<View style={styles.badges}>{(!membership.hidePremiumBadges&&membership.premiumReader)&&<View style={styles.membershipBadge}><Ionicons name="diamond-outline" size={15} color="#795398"/><Text style={styles.badgeText}>Premium reader</Text></View>}{(!membership.hidePremiumBadges&&membership.premiumWriter)&&<View style={styles.membershipBadge}><Ionicons name="pencil-outline" size={15} color="#795398"/><Text style={styles.badgeText}>Premium writer</Text></View>}{membership.verifiedAuthor&&<View style={styles.membershipBadge}><Ionicons name="checkmark-circle" size={15} color="#386EAB"/><Text style={styles.badgeText}>Verified author</Text></View>}</View>}
               {profile.username ? (
                 <Text style={styles.handle}>@{profile.username}</Text>
               ) : owner && (
@@ -154,7 +157,7 @@ export function ProfilePage({ profile, publicBooks, controls, followerCount, fol
                   </Pressable>
                 ) : <Text style={styles.body}>{profile.bio || 'No bio yet.'}</Text>}
               </View>
-            ) : (
+            ) : section === 'Public library' ? (
               <View style={styles.section}>
                 {owner && (
                   <Pressable
@@ -178,7 +181,7 @@ export function ProfilePage({ profile, publicBooks, controls, followerCount, fol
                   </View>
                 )}
               </View>
-            )}
+            ) : <View style={styles.section}><View style={styles.libraryEmpty}><View style={styles.libraryIcon}><Ionicons name={section==='Groups'?'people-outline':'time-outline'} size={21} color={palette.green}/></View><Text style={[styles.body,styles.libraryEmptyText]}>{section==='Groups'?'Public community memberships are not connected yet.':'Only explicitly shared activity will appear here. Reading history remains private.'}</Text></View></View>}
           </View>
         </View>
       </ScrollView>
@@ -276,7 +279,10 @@ const useStyles = createThemedStyles(({ palette }) => ({
   },
   count: { ...typography.heading, color: palette.forest },
   content: { paddingHorizontal: spacing.md },
-  tabs: { flexDirection: 'row', gap: spacing.sm, borderBottomWidth: 1, borderBottomColor: palette.line },
+  badges:{flexDirection:'row',flexWrap:'wrap',justifyContent:'center',gap:6,marginTop:6},
+  membershipBadge:{flexDirection:'row',alignItems:'center',gap:5,paddingHorizontal:9,paddingVertical:5,borderRadius:16,backgroundColor:'#EDE3F5'},
+  badgeText:{fontSize:11,color:'#35164F',fontWeight:'600'},
+  tabs: { flexWrap:'wrap',flexDirection: 'row', gap: spacing.sm, borderBottomWidth: 1, borderBottomColor: palette.line },
   tab: { minHeight: 52, justifyContent: 'center', paddingHorizontal: spacing.md, borderBottomWidth: 3, borderBottomColor: 'transparent' },
   activeTab: { borderBottomColor: palette.goldLine },
   tabLabel: { ...typography.caption, color: palette.muted },
