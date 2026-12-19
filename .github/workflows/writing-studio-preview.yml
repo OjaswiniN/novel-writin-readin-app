@@ -21,7 +21,11 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
-      - run: npx expo export --platform web
+      - run: npx expo export --platform web --clear
+      - name: Verify writer bundle and stamp deployment
+        run: |
+          grep -q 'Studio 8' dist/_expo/static/js/web/*.js
+          printf '%s\n' "$GITHUB_SHA" > dist/build-version.txt
       - run: touch dist/.nojekyll
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
