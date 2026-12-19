@@ -16,8 +16,8 @@ import type { AppMode } from '../shared/types/domain';
 import { createThemedStyles, useAppTheme } from '../shared/design/AppTheme';
 
 export type ReaderTabParamList = {
-  Home: { tag?: string } | undefined;
-  Explore: undefined;
+  Home: undefined;
+  Explore: { all?: boolean } | undefined;
   Library: undefined;
   'Notification Feed': undefined;
   Profile: undefined;

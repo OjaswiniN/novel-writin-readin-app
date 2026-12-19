@@ -1,17 +1,16 @@
 import { Ionicons } from '@expo/vector-icons';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
-import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
+import { useNavigation, useIsFocused } from '@react-navigation/native';
 import { useEffect, useMemo, useRef, useState, type ComponentRef, type PropsWithChildren, type ReactNode } from 'react';
-import { Image, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { AccessibilityInfo, Animated, Image, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useApp } from '../../app/AppProvider';
 import type { ReaderTabParamList } from '../../app/AppNavigator';
 import { displayFont, platformFont, spacing, typography } from '../../shared/design/theme';
 import type { Book } from '../../shared/types/domain';
 import { ReaderAvatar } from '../profile/ReaderAvatar';
-import { getPopularTags, discoveryBooks, getReaderGenres, prioritizeStories, searchStories } from './readerCatalog';
+import { discoveryBooks, getReaderGenres, prioritizeStories } from './readerCatalog';
 import { DirectMessagesDialog } from './DirectMessagesDialog';
-import { ReaderSearchField } from './ReaderSearchField';
 import { StoryDetails, StoryRow } from './ReaderStoryPreview';
 import { createThemedStyles, useAppTheme } from '../../shared/design/AppTheme';
 
@@ -34,7 +33,6 @@ function getDiscoveryShelves(published: Book[]) {
 
   return {
     genres: getReaderGenres(published),
-    popularTags: getPopularTags(published),
     newAuthors: [...authors.values()].reverse().map(({ name }) => name),
     topAuthors: [...authors.values()].filter(({ sales }) => sales > 0)
       .sort((first, second) => second.sales - first.sales).map(({ name }) => name),
@@ -50,27 +48,22 @@ export function ReaderHomeScreen() {
   const { palette } = useAppTheme();
   const { catalog: books, readerProfile, readerSettings, setActiveMode } = useApp();
   const navigation = useNavigation<BottomTabNavigationProp<ReaderTabParamList, 'Home'>>();
-  const { params } = useRoute<RouteProp<ReaderTabParamList, 'Home'>>();
   const { width } = useWindowDimensions();
   const wide = width >= 800;
   const compactHeader = width < 430;
   const iconOnlyWriter = width < 350;
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
-  const [query, setQuery] = useState('');
+  const [authorFilter, setAuthorFilter] = useState('');
   const [genre, setGenre] = useState<string | null>(null);
-  const [showTags, setShowTags] = useState(false);
-  const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const [selectedBookId, setSelectedBookId] = useState<string | null>(null);
   const [messagesOpen, setMessagesOpen] = useState(false);
 
   const published = useMemo(() => discoveryBooks(books), [books]);
   const shelves = useMemo(() => getDiscoveryShelves(published), [published]);
   const activeGenre = genre && shelves.genres.includes(genre) ? genre.toLowerCase() : null;
-  const activeTag = selectedTag && shelves.popularTags.includes(selectedTag) ? selectedTag : null;
-  const search = query.trim();
-  const filtered = prioritizeStories(searchStories(published, search).filter((book) =>
-    (!activeGenre || book.category.trim().toLowerCase() === activeGenre)
-    && (!activeTag || book.tags.some((tag) => tag.trim().toLowerCase() === activeTag)),
+  const filtered = prioritizeStories(published.filter((book) =>
+    (!authorFilter || book.author.trim() === authorFilter) &&
+    (!activeGenre || book.category.trim().toLowerCase() === activeGenre),
   ), readerSettings);
   const readingOrder = [...published].reverse().sort((first, second) => (second.lastReadAt ?? 0) - (first.lastReadAt ?? 0));
   const inProgress = readingOrder.filter((book): book is Book & { progress: number } =>
@@ -79,25 +72,11 @@ export function ReaderHomeScreen() {
   const unsavedHistory = readingOrder.filter((book) =>
     !book.saved && ((book.lastReadAt ?? 0) > 0 || (book.progress ?? 0) > 0),
   );
-  const featured = published.at(-1);
   const selectedBook = published.find((book) => book.id === selectedBookId);
   const demo = published === samples;
-  const incomingTag = params?.tag;
-
-  useEffect(() => {
-    if (!incomingTag) return;
-    setQuery('');
-    setGenre(null);
-    setShowTags(true);
-    setSelectedTag(incomingTag);
-    navigation.setParams({ tag: undefined });
-    scrollRef.current?.scrollTo({ y: 0, animated: false });
-  }, [incomingTag, navigation]);
-
   function searchForAuthor(author: string) {
     setGenre(null);
-    setSelectedTag(null);
-    setQuery(author);
+    setAuthorFilter(author);
     scrollRef.current?.scrollTo({ y: 0, animated: true });
   }
 
@@ -112,7 +91,6 @@ export function ReaderHomeScreen() {
             </Pressable>
             <Text numberOfLines={1} style={[styles.greetingText, compactHeader && styles.compactGreeting]}>Wrivo</Text>
           </View>
-          {wide && <View style={{ flex: 1, maxWidth: 470 }}><ReaderSearchField value={query} onChangeText={setQuery} /></View>}
           <View style={styles.headerActions}>
             <Pressable
               accessibilityRole="button"
@@ -139,27 +117,12 @@ export function ReaderHomeScreen() {
 
       <ScrollView ref={scrollRef} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scrollContent}>
         <View style={[styles.content, wide && styles.wideGutters]}>
-          {!wide && <ReaderSearchField value={query} onChangeText={setQuery} />}
 
-          {!search && !activeGenre && !activeTag && (
-            <FeaturedBanner book={featured} wide={wide} onOpen={setSelectedBookId} />
+          {!authorFilter && !activeGenre && (
+            <FeaturedBanner books={published} blocked={messagesOpen || !!selectedBook} wide={wide} onOpen={setSelectedBookId} />
           )}
 
-          <HomeSection title="Genres" action={(
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ expanded: showTags }}
-              onPress={() => {
-                setShowTags(!showTags);
-                if (showTags) setSelectedTag(null);
-              }}
-              style={({ pressed }) => [styles.sectionAction, pressed && styles.pressed]}
-            >
-              <Ionicons name="pricetags-outline" size={15} color={palette.green} />
-              <Text style={styles.genreLabel}>Tags</Text>
-              <Ionicons name={showTags ? 'chevron-up' : 'chevron-down'} size={15} color={palette.green} />
-            </Pressable>
-          )}>
+          <HomeSection title="Genres">
             <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={styles.genreTabs}>
               {[null, ...shelves.genres].map((category) => {
                 const selected = (category?.toLowerCase() ?? null) === activeGenre;
@@ -176,29 +139,21 @@ export function ReaderHomeScreen() {
                 );
               })}
             </ScrollView>
-            {showTags && (shelves.popularTags.length > 0 ? (
-              <View style={styles.tags}>
-                {shelves.popularTags.map((tag) => (
-                  <Pressable
-                    key={tag}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: tag === activeTag }}
-                    onPress={() => setSelectedTag(tag === activeTag ? null : tag)}
-                    style={({ pressed }) => [styles.tagButton, tag === activeTag && styles.selectedGenre, pressed && styles.pressed]}
-                  >
-                    <Text style={[styles.genreLabel, tag === activeTag && styles.selectedGenreLabel]}>#{tag}</Text>
-                  </Pressable>
-                ))}
-              </View>
-            ) : <Text accessibilityLiveRegion="polite" style={styles.mutedText}>Tags will appear as stories are published.</Text>)}
           </HomeSection>
 
-          <HomeSection title={search ? 'Search results' : demo ? 'Sample stories' : 'For you'} action={!!search && published.length > 0 && (
-            <Text accessibilityLiveRegion="polite" style={styles.storyCount}>
-              {filtered.length} {filtered.length === 1 ? 'story' : 'stories'}
-            </Text>
+          <HomeSection title={authorFilter || (demo ? 'Sample stories' : 'For you')} action={authorFilter ? (
+            <Pressable accessibilityRole="button" accessibilityLabel="Clear author filter"
+              onPress={() => setAuthorFilter('')} style={styles.sectionAction}>
+              <Ionicons name="close-circle-outline" size={18} color={palette.green} />
+              <Text style={styles.genreLabel}>Clear author</Text>
+            </Pressable>
+          ) : (
+            <Pressable accessibilityRole="button" onPress={() => navigation.navigate('Explore', { all: true })} style={styles.sectionAction}>
+              <Text style={styles.genreLabel}>View all</Text>
+              <Ionicons name="arrow-forward" size={16} color={palette.green} />
+            </Pressable>
           )}>
-            {search && filtered.length > 0 ? (
+            {authorFilter && filtered.length > 0 ? (
               <View style={styles.storyList}>
                 {filtered.map((book) => <StoryRow key={book.id} book={book} onOpen={() => setSelectedBookId(book.id)} />)}
               </View>
@@ -214,7 +169,7 @@ export function ReaderHomeScreen() {
             )}
           </HomeSection>
 
-          {!search && !activeGenre && !activeTag && (
+          {!authorFilter && !activeGenre && (
             <>
               <View style={wide && styles.authorPair}>
                 {shelves.topAuthors.length > 0 && (<HomeSection title="Top authors" paired={wide}>
@@ -344,24 +299,82 @@ function AuthorShelf({ authors, onOpen, emptyIcon, emptyText }: {
   );
 }
 
-function FeaturedBanner({ book, wide, onOpen }: { book?: Book; wide: boolean; onOpen: (id: string) => void }) {
+// Set both public build variables only for an approved book placement.
+const sponsor = process.env.EXPO_PUBLIC_SPONSOR_NAME?.trim();
+const sponsorId = process.env.EXPO_PUBLIC_SPONSOR_BOOK_ID;
+
+function FeaturedBanner({ books, blocked, wide, onOpen }: {
+  books: Book[]; blocked: boolean; wide: boolean; onOpen: (id: string) => void;
+}) {
   const styles = useStyles();
-  if (!book) return null;
+  const { setActiveMode } = useApp();
+  const focused = useIsFocused();
+  const [paused, setPaused] = useState(false);
+  const [reduced, setReduced] = useState(true);
+  const [index, setIndex] = useState(0);
+  const progress = useRef(new Animated.Value(1)).current;
+  const paid = sponsor && books.find(item => item.id.startsWith('public-') && item.id === sponsorId);
+  const picks = books.filter(item => item !== paid).slice(-4).reverse();
+  const count = picks.length + 1;
+  const current = index % count;
+  const book = current ? picks[current - 1] : paid || undefined;
+
+  useEffect(() => {
+    void AccessibilityInfo.isReduceMotionEnabled().then(setReduced);
+    const listener = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduced);
+    return () => listener.remove();
+  }, []);
+
+  useEffect(() => {
+    if (!focused || paused || reduced || blocked || count < 2) return;
+    const timer = setTimeout(() => setIndex((current + 1) % count), 8500);
+    return () => clearTimeout(timer);
+  }, [current, count, focused, paused, reduced, blocked]);
+
+  useEffect(() => {
+    if (reduced) return;
+    progress.setValue(0);
+    const transition = Animated.timing(progress, { toValue: 1, duration: 650, useNativeDriver: false });
+    transition.start();
+    return () => transition.stop();
+  }, [current, progress, reduced]);
+
+  const title = book?.title ?? 'Write with Wrivo';
+  const label = current ? 'SPOTLIGHT' : paid ? 'SPONSORED · ' + sponsor : 'WRIVO FOR AUTHORS';
+  const action = book ? 'Preview story' : 'Start writing';
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`Preview ${book.title} by ${book.author}`}
-      onPress={() => onOpen(book.id)}
-      style={({ pressed }) => [styles.banner, wide && styles.wideBanner, pressed && styles.pressed]}>
-      <Image accessible={false} source={require('./assets/night.jpg')} style={[styles.heroImage, !wide && { opacity: 0.72 }]} />
-      <View style={styles.bannerCopy}>
-        <Text style={styles.featuredLabel}>✦  {artwork[book.id] ? 'SPOTLIGHT' : 'LATEST STORY'}</Text>
-        <Text numberOfLines={3} style={[styles.featuredTitle, wide && styles.wideFeaturedTitle]}>{book.title}</Text>
-        <Text numberOfLines={1} style={styles.featuredAuthor}>{book.author}  ·  {book.category}</Text>
-        <View style={styles.preview}>
-          <Text style={styles.previewText}>Preview story</Text>
-          <Ionicons name="arrow-forward" size={16} color="#221941" />
-        </View>
-      </View>
-    </Pressable>
+    <View style={[styles.banner, wide && styles.wideBanner, !wide && { paddingBottom: 48 }]}>
+      <Image accessible={false} source={require('./assets/night.jpg')} style={[styles.heroImage, !wide && { opacity: 0.65 }]} />
+      <Pressable accessibilityRole="button" accessibilityLabel={label + ', ' + title + ', ' + action}
+        style={{ flex: 1, justifyContent: 'center' }}
+        onPress={() => book ? onOpen(book.id) : void setActiveMode('WRITER')}>
+        <Animated.View style={[styles.bannerCopy, !reduced && {
+          opacity: progress, transform: [{ translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [30, 0] }) }],
+        }]}>
+          <Text numberOfLines={2} style={styles.featuredLabel}>✦  {label}</Text>
+          <Text numberOfLines={2} style={[styles.featuredTitle, wide && styles.wideFeaturedTitle]}>{title}</Text>
+          <Text numberOfLines={1} style={styles.featuredAuthor}>{book ? book.author + '  ·  ' + book.category : 'Publish your first story.'}</Text>
+          <View style={styles.preview}>
+            <Text style={styles.previewText}>{action}</Text>
+            <Ionicons name="arrow-forward" size={16} color="#221941" />
+          </View>
+        </Animated.View>
+      </Pressable>
+      {count > 1 && <View style={styles.controls}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Previous slide" style={styles.control}
+          onPress={() => setIndex((current + count - 1) % count)}>
+          <Ionicons name="chevron-back" size={19} color="white" />
+        </Pressable>
+        {!reduced && <Pressable accessibilityRole="button" accessibilityLabel={paused ? 'Resume slideshow' : 'Pause slideshow'}
+          style={styles.control} onPress={() => setPaused(!paused)}>
+          <Ionicons name={paused ? 'play' : 'pause'} size={16} color="white" />
+        </Pressable>}
+        <Pressable accessibilityRole="button" accessibilityLabel="Next slide" style={styles.control}
+          onPress={() => setIndex((current + 1) % count)}>
+          <Ionicons name="chevron-forward" size={19} color="white" />
+        </Pressable>
+      </View>}
+    </View>
   );
 }
 
@@ -427,13 +440,13 @@ const useStyles = createThemedStyles(({ palette }) => ({
   },
   pressed: { opacity: 0.72 },
   scrollContent: { paddingBottom: spacing.xxl },
-  content: { width: '100%', maxWidth: 1200, alignSelf: 'center', paddingHorizontal: 20, paddingTop: spacing.md },
+  content: { width: '100%', maxWidth: 1200, alignSelf: 'center', paddingHorizontal: 20, paddingTop: 4 },
   banner: {
-    minHeight: 202, flexDirection: 'row', alignItems: 'stretch', borderRadius: 20,
+    minHeight: 235, flexDirection: 'row', alignItems: 'stretch', borderRadius: 20,
     overflow: 'hidden', backgroundColor: '#1A1636', marginTop: 12,
   },
   wideBanner: { minHeight: 285 },
-  bannerCopy: { width: '74%', justifyContent: 'center', paddingLeft: '6%', paddingVertical: spacing.md, zIndex: 1 },
+  bannerCopy: { width: '90%', justifyContent: 'center', paddingLeft: '6%', paddingVertical: 18, zIndex: 1 },
   heroImage: { position: 'absolute', right: 0, top: 0, width: '70%', height: '100%', resizeMode: 'stretch' },
   featuredLabel: { ...typography.caption, fontSize: 11, letterSpacing: 2, color: '#D9CBFF', marginBottom: 8 },
   featuredTitle: { fontFamily: displayFont, fontSize: 29, lineHeight: 34, color: '#FFFFFF' },
@@ -483,9 +496,6 @@ const useStyles = createThemedStyles(({ palette }) => ({
     borderWidth: 1, borderRadius: 14, borderColor: palette.line, backgroundColor: palette.panel,
   },
   storyList: { gap: spacing.sm },
-  tags: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  tagButton: {
-    minHeight: 44, justifyContent: 'center', paddingHorizontal: 10,
-    borderWidth: 1, borderColor: palette.sage, borderRadius: 12, backgroundColor: palette.sage,
-  },
+  controls: { flexDirection: 'row', position: 'absolute', right: 8, bottom: 8, backgroundColor: '#171333BC', borderRadius: 24 },
+  control: { width: 42, height: 42, justifyContent: 'center', alignItems: 'center' },
 }));

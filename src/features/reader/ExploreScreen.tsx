@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
-import { useNavigation } from '@react-navigation/native';
-import { useMemo, useState } from 'react';
+import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
+import { type ComponentRef, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { ReaderTabParamList } from '../../app/AppNavigator';
@@ -16,6 +16,15 @@ export function ExploreScreen() {
   const styles = useStyles();
   const { catalog: books, readerSettings } = useApp();
   const navigation = useNavigation<BottomTabNavigationProp<ReaderTabParamList, 'Explore'>>();
+  const { params } = useRoute<RouteProp<ReaderTabParamList, 'Explore'>>();
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  useEffect(() => {
+    if (!params?.all) return;
+    setQuery('');
+    setSelectedBookId(null);
+    scroll.current?.scrollTo({ y: 0, animated: false });
+    navigation.setParams({ all: undefined });
+  }, [params?.all, navigation]);
   const [query, setQuery] = useState('');
   const [selectedBookId, setSelectedBookId] = useState<string | null>(null);
   const published = useMemo(() => discoveryBooks(books), [books]);
@@ -26,7 +35,7 @@ export function ExploreScreen() {
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scrollContent}>
+      <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scrollContent}>
         <View style={styles.content}>
           <Text accessibilityRole="header" style={styles.title}>Explore</Text>
           <ReaderSearchField value={query} onChangeText={setQuery} />
@@ -58,7 +67,7 @@ export function ExploreScreen() {
                       key={tag}
                       accessibilityRole="button"
                       accessibilityLabel={`Browse stories tagged ${tag}`}
-                      onPress={() => navigation.navigate('Home', { tag })}
+                      onPress={() => setQuery(tag)}
                       style={({ pressed }) => [styles.tag, pressed && styles.pressed]}
                     >
                       <Text style={styles.tagLabel}>#{tag}</Text>
