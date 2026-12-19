@@ -7,18 +7,18 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import type { ReaderTabParamList } from '../../app/AppNavigator';
 import { useApp } from '../../app/AppProvider';
 import { spacing, typography } from '../../shared/design/theme';
-import { getPopularTags, getPublishedBooks, prioritizeStories, searchStories } from './readerCatalog';
+import { getPopularTags, discoveryBooks, prioritizeStories, searchStories } from './readerCatalog';
 import { ReaderSearchField } from './ReaderSearchField';
 import { StoryDetails, StoryRow } from './ReaderStoryPreview';
 import { createThemedStyles, useAppTheme } from '../../shared/design/AppTheme';
 
 export function ExploreScreen() {
   const styles = useStyles();
-  const { books, readerSettings } = useApp();
+  const { catalog: books, readerSettings } = useApp();
   const navigation = useNavigation<BottomTabNavigationProp<ReaderTabParamList, 'Explore'>>();
   const [query, setQuery] = useState('');
   const [selectedBookId, setSelectedBookId] = useState<string | null>(null);
-  const published = useMemo(() => getPublishedBooks(books), [books]);
+  const published = useMemo(() => discoveryBooks(books), [books]);
   const tags = useMemo(() => getPopularTags(published), [published]);
   const search = query.trim();
   const results = search ? prioritizeStories(searchStories(published, search), readerSettings) : [];
@@ -66,6 +66,10 @@ export function ExploreScreen() {
                   ))}
                 </View>
               ) : <ExploreNotice icon="pricetags-outline" text="Tags will appear as stories are published." />}
+              <Text accessibilityRole="header" style={styles.sectionTitle}>All stories</Text>
+              {prioritizeStories(published, readerSettings).map(book => (
+                <StoryRow key={book.id} book={book} onOpen={() => setSelectedBookId(book.id)} />
+              ))}
             </View>
           )}
         </View>

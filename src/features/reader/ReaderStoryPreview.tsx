@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { artwork } from './samples';
+import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { displayFont, platformFont, spacing, typography } from '../../shared/design/theme';
 import type { Book } from '../../shared/types/domain';
 import { createThemedStyles, useAppTheme } from '../../shared/design/AppTheme';
@@ -16,9 +17,9 @@ export function StoryRow({ book, progress, onOpen }: { book: Book; progress?: nu
       onPress={onOpen}
       style={({ pressed }) => [styles.story, pressed && styles.pressed]}
     >
-      <View style={styles.storyIcon}>
+      {artwork[book.id] ? <Image source={artwork[book.id]} style={{ width: 48, height: 70, borderRadius: 6 }} /> : <View style={styles.storyIcon}>
         <Ionicons name="book-outline" size={21} color={palette.green} />
-      </View>
+      </View>}
       <View style={styles.storyCopy}>
         <Text numberOfLines={2} style={styles.storyTitle}>{book.title}</Text>
         <Text numberOfLines={1} style={styles.mutedText}>{book.author}</Text>
@@ -63,6 +64,7 @@ export function StoryDetails({ book, onClose }: { book: Book; onClose: () => voi
             </Pressable>
           </View>
           <ScrollView contentContainerStyle={styles.detailsBody}>
+            {artwork[book.id] && <Image source={artwork[book.id]} style={{ width: 112, height: 163, borderRadius: 10 }} />}
             {category.length > 0 && <Text style={styles.storyGenre}>{category}</Text>}
             <Text accessibilityRole="header" style={styles.sectionTitle}>{book.title}</Text>
             <Text style={styles.mutedText}>by {book.author}</Text>

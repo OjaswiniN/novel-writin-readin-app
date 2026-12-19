@@ -1,7 +1,7 @@
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, useWindowDimensions, Pressable, Text, View } from 'react-native';
 import { useApp } from './AppProvider';
 import { ReaderHomeScreen } from '../features/reader/ReaderHomeScreen';
 import { LibraryScreen } from '../features/reader/LibraryScreen';
@@ -37,11 +37,13 @@ function ModeSwitcher() {
 
 function tabIcon(name: keyof typeof Ionicons.glyphMap) { return ({ color, size }: { color: string; size: number }) => <Ionicons name={name} size={size} color={color} />; }
 function ReaderNavigator() {
+  const { width } = useWindowDimensions();
+  const desktop = Platform.OS === 'web' && width >= 900;
   const { colors } = useAppTheme();
-  return <ReaderTabs.Navigator screenOptions={{ headerShown: false, tabBarActiveTintColor: colors.ink, tabBarInactiveTintColor: colors.muted, tabBarLabelStyle: { fontSize: 11 } }}><ReaderTabs.Screen name="Home" component={ReaderHomeScreen} options={{ tabBarIcon: tabIcon('home-outline') }} /><ReaderTabs.Screen name="Explore" component={ExploreScreen} options={{ tabBarIcon: tabIcon('compass-outline') }} /><ReaderTabs.Screen name="Library" component={LibraryScreen} options={{ tabBarIcon: tabIcon('library-outline') }} /><ReaderTabs.Screen name="Notification Feed" component={NotificationScreen} options={{ tabBarIcon: tabIcon('notifications-outline') }} /><ReaderTabs.Screen name="Profile" component={ProfileScreen} options={{ tabBarIcon: tabIcon('person-outline') }} /><ReaderTabs.Screen name="Book reader" component={BookReaderScreen} options={{ tabBarButton: () => null }} /></ReaderTabs.Navigator>; }
+  return <ReaderTabs.Navigator screenOptions={{ headerShown: false, tabBarPosition: desktop ? 'top' : 'bottom', tabBarActiveTintColor: colors.accent, tabBarStyle: { paddingHorizontal: desktop ? Math.max(32, (width - 1104) / 2) : 0, minHeight: desktop ? 50 : 62, paddingTop: 6 }, tabBarInactiveTintColor: colors.muted, tabBarLabelStyle: { fontSize: 11, fontFamily: 'Manrope_700Bold', marginBottom: 5 } }}><ReaderTabs.Screen name="Home" component={ReaderHomeScreen} options={{ tabBarIcon: tabIcon('home-outline') }} /><ReaderTabs.Screen name="Explore" component={ExploreScreen} options={{ tabBarIcon: tabIcon('compass-outline') }} /><ReaderTabs.Screen name="Library" component={LibraryScreen} options={{ tabBarIcon: tabIcon('library-outline') }} /><ReaderTabs.Screen name="Notification Feed" component={NotificationScreen} options={{ tabBarLabel: 'Alerts', tabBarIcon: tabIcon('notifications-outline') }} /><ReaderTabs.Screen name="Profile" component={ProfileScreen} options={{ tabBarIcon: tabIcon('person-outline') }} /><ReaderTabs.Screen name="Book reader" component={BookReaderScreen} options={{ tabBarItemStyle: { display: 'none' }, tabBarButton: () => null }} /></ReaderTabs.Navigator>; }
 function WriterNavigator() {
   const { colors } = useAppTheme();
-  return <WriterTabs.Navigator screenOptions={{ headerShown: false, tabBarActiveTintColor: colors.accent }}><WriterTabs.Screen name="Workspace" component={WriterHomeScreen} /><WriterTabs.Screen name="Drafts" component={WriterBookEditorScreen} /><WriterTabs.Screen name="Profile" component={ProfileScreen} /></WriterTabs.Navigator>; }
+  return <WriterTabs.Navigator screenOptions={{ headerShown: false, tabBarActiveTintColor: colors.accent }}><WriterTabs.Screen name="Workspace" component={WriterHomeScreen} options={{ tabBarIcon: tabIcon('create-outline') }} /><WriterTabs.Screen name="Drafts" component={WriterBookEditorScreen} options={{ tabBarIcon: tabIcon('documents-outline') }} /><WriterTabs.Screen name="Profile" component={ProfileScreen} options={{ tabBarIcon: tabIcon('person-outline') }} /></WriterTabs.Navigator>; }
 
 export function AppNavigator() {
   const styles = useStyles();

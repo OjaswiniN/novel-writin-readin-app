@@ -9,13 +9,13 @@ import type { ReaderTabParamList } from '../../app/AppNavigator';
 import { displayFont, platformFont, spacing, typography } from '../../shared/design/theme';
 import type { Book } from '../../shared/types/domain';
 import { ReaderAvatar } from '../profile/ReaderAvatar';
-import { getPopularTags, getPublishedBooks, getReaderGenres, prioritizeStories, searchStories } from './readerCatalog';
+import { getPopularTags, discoveryBooks, getReaderGenres, prioritizeStories, searchStories } from './readerCatalog';
 import { DirectMessagesDialog } from './DirectMessagesDialog';
 import { ReaderSearchField } from './ReaderSearchField';
 import { StoryDetails, StoryRow } from './ReaderStoryPreview';
 import { createThemedStyles, useAppTheme } from '../../shared/design/AppTheme';
 
-const readingRoomImage = require('./assets/reading-room.jpg');
+import { artwork, samples } from './samples';
 const coverTones = ['#27463A', '#55434C', '#664735', '#374657'];
 type IconName = keyof typeof Ionicons.glyphMap;
 
@@ -48,7 +48,7 @@ function getDiscoveryShelves(published: Book[]) {
 export function ReaderHomeScreen() {
   const styles = useStyles();
   const { palette } = useAppTheme();
-  const { books, readerProfile, readerSettings, setActiveMode } = useApp();
+  const { catalog: books, readerProfile, readerSettings, setActiveMode } = useApp();
   const navigation = useNavigation<BottomTabNavigationProp<ReaderTabParamList, 'Home'>>();
   const { params } = useRoute<RouteProp<ReaderTabParamList, 'Home'>>();
   const { width } = useWindowDimensions();
@@ -63,7 +63,7 @@ export function ReaderHomeScreen() {
   const [selectedBookId, setSelectedBookId] = useState<string | null>(null);
   const [messagesOpen, setMessagesOpen] = useState(false);
 
-  const published = useMemo(() => getPublishedBooks(books), [books]);
+  const published = useMemo(() => discoveryBooks(books), [books]);
   const shelves = useMemo(() => getDiscoveryShelves(published), [published]);
   const activeGenre = genre && shelves.genres.includes(genre) ? genre.toLowerCase() : null;
   const activeTag = selectedTag && shelves.popularTags.includes(selectedTag) ? selectedTag : null;
@@ -81,7 +81,7 @@ export function ReaderHomeScreen() {
   );
   const featured = published.at(-1);
   const selectedBook = published.find((book) => book.id === selectedBookId);
-  const greeting = `Hi, ${readerProfile.name || 'Reader'}`;
+  const demo = published === samples;
   const incomingTag = params?.tag;
 
   useEffect(() => {
@@ -110,8 +110,9 @@ export function ReaderHomeScreen() {
               style={({ pressed }) => [styles.avatarButton, pressed && styles.pressed]}>
               <ReaderAvatar key={readerProfile.photoUrl} photoUrl={readerProfile.photoUrl} />
             </Pressable>
-            <Text numberOfLines={1} style={[styles.greetingText, compactHeader && styles.compactGreeting]}>{greeting}</Text>
+            <Text numberOfLines={1} style={[styles.greetingText, compactHeader && styles.compactGreeting]}>Wrivo</Text>
           </View>
+          {wide && <View style={{ flex: 1, maxWidth: 470 }}><ReaderSearchField value={query} onChangeText={setQuery} /></View>}
           <View style={styles.headerActions}>
             <Pressable
               accessibilityRole="button"
@@ -122,7 +123,7 @@ export function ReaderHomeScreen() {
               <View style={styles.writerIcon}>
                 <Ionicons name="create-outline" size={17} color={palette.forestFill} />
               </View>
-              {!iconOnlyWriter && <Text style={styles.writerLabel}>{compactHeader ? 'Writer' : 'Writer mode'}</Text>}
+              {!iconOnlyWriter && <Text style={styles.writerLabel}>Write</Text>}
             </Pressable>
             <Pressable
               accessibilityRole="button"
@@ -138,13 +139,13 @@ export function ReaderHomeScreen() {
 
       <ScrollView ref={scrollRef} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scrollContent}>
         <View style={[styles.content, wide && styles.wideGutters]}>
-          <ReaderSearchField value={query} onChangeText={setQuery} />
+          {!wide && <ReaderSearchField value={query} onChangeText={setQuery} />}
 
-          {!search && (
+          {!search && !activeGenre && !activeTag && (
             <FeaturedBanner book={featured} wide={wide} onOpen={setSelectedBookId} />
           )}
 
-          <HomeSection title="Popular genres" action={(
+          <HomeSection title="Genres" action={(
             <Pressable
               accessibilityRole="button"
               accessibilityState={{ expanded: showTags }}
@@ -155,7 +156,7 @@ export function ReaderHomeScreen() {
               style={({ pressed }) => [styles.sectionAction, pressed && styles.pressed]}
             >
               <Ionicons name="pricetags-outline" size={15} color={palette.green} />
-              <Text style={styles.genreLabel}>Popular tags</Text>
+              <Text style={styles.genreLabel}>Tags</Text>
               <Ionicons name={showTags ? 'chevron-up' : 'chevron-down'} size={15} color={palette.green} />
             </Pressable>
           )}>
@@ -192,7 +193,7 @@ export function ReaderHomeScreen() {
             ) : <Text accessibilityLiveRegion="polite" style={styles.mutedText}>Tags will appear as stories are published.</Text>)}
           </HomeSection>
 
-          <HomeSection title={search ? 'Search results' : 'Browse stories'} action={!!search && published.length > 0 && (
+          <HomeSection title={search ? 'Search results' : demo ? 'Sample stories' : 'For you'} action={!!search && published.length > 0 && (
             <Text accessibilityLiveRegion="polite" style={styles.storyCount}>
               {filtered.length} {filtered.length === 1 ? 'story' : 'stories'}
             </Text>
@@ -213,18 +214,18 @@ export function ReaderHomeScreen() {
             )}
           </HomeSection>
 
-          {!search && (
+          {!search && !activeGenre && !activeTag && (
             <>
               <View style={wide && styles.authorPair}>
-                <HomeSection title="Top authors" paired={wide}>
+                {shelves.topAuthors.length > 0 && (<HomeSection title="Top authors" paired={wide}>
                   <AuthorShelf authors={shelves.topAuthors} onOpen={searchForAuthor} emptyIcon="trophy-outline" emptyText="Author rankings will appear here." />
-                </HomeSection>
-                <HomeSection title="New authors" paired={wide}>
+                </HomeSection>)}
+                {shelves.newAuthors.length > 0 && (<HomeSection title={demo ? "Featured authors" : "New authors"} paired={wide && shelves.topAuthors.length > 0}>
                   <AuthorShelf authors={shelves.newAuthors} onOpen={searchForAuthor} emptyIcon="people-outline" emptyText="New authors will appear when they publish." />
-                </HomeSection>
+                </HomeSection>)}
               </View>
 
-              <HomeSection title="Continue reading" action={(
+              {inProgress.length > 0 && (<HomeSection title="Continue reading" action={(
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Open your library"
@@ -242,20 +243,20 @@ export function ReaderHomeScreen() {
                     ))}
                   </View>
                 ) : <ShelfNotice icon="bookmark-outline" text="Stories you start will appear here." />}
-              </HomeSection>
+              </HomeSection>)}
 
-              <HomeSection title="Reading history">
+              {unsavedHistory.length > 0 && (<HomeSection title="Reading history">
                 <StoryShelf books={unsavedHistory} wide={wide} onOpen={setSelectedBookId} emptyIcon="time-outline" emptyText="Books you read without saving to your library will appear here." />
-              </HomeSection>
-              <HomeSection title="Top-selling books">
+              </HomeSection>)}
+              {shelves.topSelling.length > 0 && (<HomeSection title="Top-selling books">
                 <StoryShelf books={shelves.topSelling} wide={wide} onOpen={setSelectedBookId} emptyIcon="trending-up-outline" emptyText="Sales rankings will appear here." />
-              </HomeSection>
-              <HomeSection title="Explore short stories">
+              </HomeSection>)}
+              {shelves.shortStories.length > 0 && (<HomeSection title="Explore short stories">
                 <StoryShelf books={shelves.shortStories} wide={wide} onOpen={setSelectedBookId} emptyIcon="book-outline" emptyText="No short stories available yet." />
-              </HomeSection>
-              <HomeSection title="Premium exclusive content">
+              </HomeSection>)}
+              {shelves.premiumStories.length > 0 && (<HomeSection title="Premium exclusive content">
                 <StoryShelf books={shelves.premiumStories} wide={wide} onOpen={setSelectedBookId} emptyIcon="diamond-outline" emptyText="No premium stories available yet." />
-              </HomeSection>
+              </HomeSection>)}
             </>
           )}
         </View>
@@ -345,35 +346,20 @@ function AuthorShelf({ authors, onOpen, emptyIcon, emptyText }: {
 
 function FeaturedBanner({ book, wide, onOpen }: { book?: Book; wide: boolean; onOpen: (id: string) => void }) {
   const styles = useStyles();
-  if (!book) {
-    return (
-      <View style={[styles.banner, wide && styles.wideBanner]}>
-        <View style={styles.bannerCopy}>
-          <View style={styles.heroRule} />
-          <Text accessibilityRole="header" style={[styles.heroTitle, wide && styles.wideHeroTitle]}>
-            Find your{'\n'}<Text style={styles.heroEmphasis}>next story.</Text>
-          </Text>
-        </View>
-        <Image accessible={false} resizeMode="cover" source={readingRoomImage} style={styles.heroImage} />
-      </View>
-    );
-  }
-
+  if (!book) return null;
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`Latest story: ${book.title}, by ${book.author}`}
-      accessibilityHint="Opens story details"
+    <Pressable accessibilityRole="button" accessibilityLabel={`Preview ${book.title} by ${book.author}`}
       onPress={() => onOpen(book.id)}
-      style={({ pressed }) => [styles.banner, wide && styles.wideBanner, pressed && styles.pressed]}
-    >
+      style={({ pressed }) => [styles.banner, wide && styles.wideBanner, pressed && styles.pressed]}>
+      <Image accessible={false} source={require('./assets/night.jpg')} style={[styles.heroImage, !wide && { opacity: 0.72 }]} />
       <View style={styles.bannerCopy}>
-        <Text style={styles.featuredLabel}>Latest story</Text>
+        <Text style={styles.featuredLabel}>✦  {artwork[book.id] ? 'SPOTLIGHT' : 'LATEST STORY'}</Text>
         <Text numberOfLines={3} style={[styles.featuredTitle, wide && styles.wideFeaturedTitle]}>{book.title}</Text>
-        <Text numberOfLines={1} style={styles.featuredAuthor}>by {book.author}</Text>
-      </View>
-      <View style={styles.featuredCoverArea}>
-        <StoryCover book={book} />
+        <Text numberOfLines={1} style={styles.featuredAuthor}>{book.author}  ·  {book.category}</Text>
+        <View style={styles.preview}>
+          <Text style={styles.previewText}>Preview story</Text>
+          <Ionicons name="arrow-forward" size={16} color="#221941" />
+        </View>
       </View>
     </Pressable>
   );
@@ -400,6 +386,7 @@ function StoryTile({ book, wide, onOpen }: { book: Book; wide: boolean; onOpen: 
 
 function StoryCover({ book }: { book: Book }) {
   const styles = useStyles();
+  if (artwork[book.id]) return <Image accessible={false} source={artwork[book.id]} style={{ width: '100%', height: '100%' }} />;
   const backgroundColor = coverTones[(book.title.codePointAt(0) ?? 0) % coverTones.length];
 
   return (
@@ -442,46 +429,34 @@ const useStyles = createThemedStyles(({ palette }) => ({
   scrollContent: { paddingBottom: spacing.xxl },
   content: { width: '100%', maxWidth: 1200, alignSelf: 'center', paddingHorizontal: 20, paddingTop: spacing.md },
   banner: {
-    minHeight: 164, flexDirection: 'row', alignItems: 'stretch', borderRadius: 20,
-    overflow: 'hidden', backgroundColor: palette.forestFill, marginTop: spacing.md,
+    minHeight: 202, flexDirection: 'row', alignItems: 'stretch', borderRadius: 20,
+    overflow: 'hidden', backgroundColor: '#1A1636', marginTop: 12,
   },
-  wideBanner: { minHeight: 240 },
-  bannerCopy: { width: '57%', justifyContent: 'center', paddingLeft: '6%', paddingVertical: spacing.md, zIndex: 1 },
-  heroRule: { width: 26, height: 2, borderRadius: 1, backgroundColor: palette.gold, marginBottom: 10 },
-  heroTitle: { fontFamily: displayFont, fontSize: 31, lineHeight: 34, letterSpacing: -0.6, color: palette.cream },
-  wideHeroTitle: { fontSize: 54, lineHeight: 57, letterSpacing: -1.5 },
-  heroEmphasis: { color: palette.gold },
-  heroImage: { position: 'absolute', right: 0, top: 0, width: '52%', height: '100%' },
-  featuredLabel: { ...typography.caption, color: palette.gold, marginBottom: spacing.xs },
-  featuredTitle: { fontFamily: displayFont, fontSize: 25, lineHeight: 29, color: palette.cream },
-  wideFeaturedTitle: { fontSize: 42, lineHeight: 47 },
-  featuredAuthor: { ...typography.caption, color: palette.cream, marginTop: spacing.sm },
-  featuredCoverArea: {
-    flex: 1, justifyContent: 'center', alignItems: 'center', marginLeft: 10,
-    paddingVertical: spacing.md, backgroundColor: '#20392C',
-  },
+  wideBanner: { minHeight: 285 },
+  bannerCopy: { width: '74%', justifyContent: 'center', paddingLeft: '6%', paddingVertical: spacing.md, zIndex: 1 },
+  heroImage: { position: 'absolute', right: 0, top: 0, width: '70%', height: '100%', resizeMode: 'stretch' },
+  featuredLabel: { ...typography.caption, fontSize: 11, letterSpacing: 2, color: '#D9CBFF', marginBottom: 8 },
+  featuredTitle: { fontFamily: displayFont, fontSize: 29, lineHeight: 34, color: '#FFFFFF' },
+  wideFeaturedTitle: { fontSize: 50, lineHeight: 60 },
+  featuredAuthor: { ...typography.caption, color: '#E5DFF8', marginTop: 8 },
+  preview: { flexDirection: 'row', alignSelf: 'flex-start', alignItems: 'center', gap: 10, marginTop: 20, borderRadius: 24, paddingHorizontal: 16, paddingVertical: 11, backgroundColor: '#E1D6FF' },
+  previewText: { ...typography.caption, color: '#221941' },
   section: { marginTop: spacing.lg, gap: 10 },
   authorPair: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.lg },
   pairedSection: { flex: 1, minWidth: 0 },
   sectionHeader: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: spacing.sm },
-  sectionTitle: { fontFamily: displayFont, fontSize: 24, lineHeight: 30, color: palette.forest, letterSpacing: -0.35, flexShrink: 1 },
+  sectionTitle: { fontFamily: "Manrope_700Bold", fontSize: 21, lineHeight: 30, color: palette.forest, letterSpacing: -0.35, flexShrink: 1 },
   storyCount: { ...typography.caption, color: palette.muted },
-  genreTabs: { gap: spacing.md, paddingRight: spacing.sm },
-  genreTab: { minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.xs, borderBottomWidth: 2, borderBottomColor: 'transparent' },
-  selectedGenre: { borderBottomColor: palette.goldLine },
+  genreTabs: { gap: spacing.sm, paddingRight: spacing.sm },
+  genreTab: { minHeight: 40, justifyContent: 'center', paddingHorizontal: 18, borderRadius: 22, backgroundColor: palette.sage },
+  selectedGenre: { backgroundColor: palette.greenFill },
   genreLabel: { ...typography.caption, color: palette.green },
-  selectedGenreLabel: { fontFamily: 'Manrope_700Bold', color: palette.goldText },
-  shelf: { gap: 12, paddingBottom: spacing.sm },
-  tile: { width: 136, gap: 3 },
-  wideTile: { width: 174 },
-  coverArea: {
-    alignItems: 'center', justifyContent: 'center', paddingVertical: 14, borderWidth: 1,
-    borderColor: palette.line, borderRadius: 12, backgroundColor: palette.panel, marginBottom: 5,
-  },
-  cover: {
-    width: '67%', maxWidth: 116, aspectRatio: 0.69, borderRadius: 3, padding: 7,
-    borderLeftWidth: 3, borderLeftColor: '#00000033', justifyContent: 'center',
-  },
+  selectedGenreLabel: { fontFamily: 'Manrope_700Bold', color: '#FFFFFF' },
+  shelf: { gap: 16, paddingBottom: spacing.sm },
+  tile: { width: 130, gap: 3 },
+  wideTile: { width: 170 },
+  coverArea: { aspectRatio: 0.69, width: '100%', marginBottom: 6, borderRadius: 12, overflow: 'hidden' },
+  cover: { width: '100%', aspectRatio: 0.69, padding: 7, justifyContent: 'center' },
   coverInset: {
     flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: spacing.xs, gap: 5,
     borderWidth: 1, borderColor: '#E4CA9B66', borderRadius: 1,

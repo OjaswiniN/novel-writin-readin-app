@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type PropsWithChildren } from 'react';
+import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { normalizeProfileLink, type AppMode, type Book, type LibraryBookAction, type ReaderProfile } from '../shared/types/domain';
 import { mockRepository } from '../data/mock/mockRepository';
@@ -12,6 +13,7 @@ type AppContextValue = {
   readerSettings: ReaderSettings;
   updateReaderSettings: (changes: Partial<ReaderSettings>) => Promise<void>;
   books: Book[];
+  catalog: Book[];
   library: Book[];
   loading: boolean;
   saveBook: (book: Book) => Promise<void>;
@@ -69,6 +71,26 @@ export function AppProvider({ children }: PropsWithChildren) {
   const currentSettings = useRef(defaultReaderSettings);
   const settingsWrites = useRef(Promise.resolve());
   const [books, setBooks] = useState<Book[]>([]);
+  // Public discovery never grants ownership in the local writer workspace.
+  const [remote, setRemote] = useState<Book[]>([]);
+  const catalog = useMemo(() => {
+    const ids = new Set(books.map(book => book.id));
+    return [...remote.filter(book => !ids.has(book.id)), ...books];
+  }, [remote, books]);
+
+  useEffect(() => {
+    const origin = process.env.EXPO_PUBLIC_API_URL ?? (Platform.OS === 'web' ? '' : null);
+    if (origin === null) return;
+    const controller = new AbortController();
+    fetch(origin + '/api/stories', { signal: controller.signal })
+      .then(response => response.ok ? response.json() : [])
+      .then(data => {
+        if (Array.isArray(data) && !controller.signal.aborted) setRemote(data);
+      })
+      .catch(() => { /* Offline and static builds use the local catalog. */ });
+    return () => controller.abort();
+  }, []);
+
   const library = useMemo(() => mockRepository.getLibrary(books), [books]);
   const [loading, setLoading] = useState(true);
 
@@ -104,6 +126,7 @@ export function AppProvider({ children }: PropsWithChildren) {
     readerSettings,
     updateReaderSettings,
     books,
+    catalog,
     library,
     loading,
     setActiveMode: async (mode: AppMode) => {
@@ -128,7 +151,7 @@ export function AppProvider({ children }: PropsWithChildren) {
       const updatedBook = await mockRepository.changeLibraryBook(bookId, action);
       setBooks((current) => current.map((book) => book.id === bookId ? updatedBook : book));
     },
-  }), [activeMode, readerProfile, readerSettings, updateReaderSettings, books, library, loading]);
+  }), [activeMode, readerProfile, readerSettings, updateReaderSettings, books, catalog, library, loading]);
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }
 

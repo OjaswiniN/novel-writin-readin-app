@@ -1,20 +1,20 @@
 const lightColors = {
-  background: '#F8F7F3',
+  background: '#FAFAFD',
   surface: '#FFFFFF',
-  ink: '#20231F',
-  muted: '#73766F',
-  border: '#E5E4DE',
-  accent: '#496A5A',
-  accentSoft: '#E1ECE4',
-  accentFill: '#496A5A',
-  inkFill: '#20231F',
+  ink: '#191829',
+  muted: '#69677A',
+  border: '#E8E7EF',
+  accent: '#6743CE',
+  accentSoft: '#EEE9FF',
+  accentFill: '#6743CE',
+  inkFill: '#191829',
   white: '#FFFFFF',
 } as const;
 
 const lightPalette = {
-  paper: '#FAF8F3', panel: '#FFFDFA', line: '#E4DED3', forest: '#142820', green: '#315644',
-  sage: '#EDF1E9', gold: '#E4CA9B', cream: '#FFF8EA', muted: '#64685F',
-  greenFill: '#315644', forestFill: '#142820', goldText: '#765629', goldLine: '#92703C',
+  paper: '#FFFFFF', panel: '#F9F8FE', line: '#EAE9F1', forest: '#1C1931', green: '#6743CE',
+  sage: '#F1EEFF', gold: '#D7C7FF', cream: '#FFFFFF', muted: '#69677A',
+  greenFill: '#6743CE', forestFill: '#1C1931', goldText: '#6242BF', goldLine: '#7954EB',
   danger: '#923F35', dangerFill: '#923F35',
 } as const;
 
@@ -30,13 +30,13 @@ export const appThemes: Record<ThemeMode, AppTheme> = {
   dark: {
     mode: 'dark',
     colors: {
-      background: '#141B17', surface: '#1D2821', ink: '#F4F0E7', muted: '#B7BFB3', border: '#36443B',
-      accent: '#B0D2BA', accentSoft: '#283E32', accentFill: '#38664F', inkFill: '#263D31', white: '#FFFFFF',
+      background: '#13121D', surface: '#201E30', ink: '#F7F6FF', muted: '#BBB9D2', border: '#353347',
+      accent: '#CAB9FF', accentSoft: '#332B50', accentFill: '#6341C7', inkFill: '#272339', white: '#FFFFFF',
     },
     palette: {
-      paper: '#141B17', panel: '#1D2821', line: '#36443B', forest: '#F4F0E7', green: '#B0D2BA',
-      sage: '#283E32', gold: '#E4CA9B', cream: '#FFF8EA', muted: '#B7BFB3',
-      greenFill: '#38664F', forestFill: '#142820', goldText: '#E4CA9B', goldLine: '#D2AD70',
+      paper: '#13121D', panel: '#201E30', line: '#353347', forest: '#F7F6FF', green: '#CAB9FF',
+      sage: '#332B50', gold: '#D7C7FF', cream: '#FFFFFF', muted: '#BBB9D2',
+      greenFill: '#6341C7', forestFill: '#1C1931', goldText: '#D7C7FF', goldLine: '#D2AD70',
       danger: '#FFB4A9', dangerFill: '#923F35',
     },
   },
