@@ -1,3 +1,4 @@
+import { javaMode } from '../../data/javaCloud';
 import { Ionicons } from '@expo/vector-icons';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
@@ -37,7 +38,7 @@ export function ExploreScreen() {
   const [personalized,setPersonalized]=useState(true);
   const [filtersOpen,setFiltersOpen]=useState(false);
   const [selectedBookId, setSelectedBookId] = useState<string | null>(null);
-  const published = useMemo(() => discoveryBooks(books), [books]);
+  const published = useMemo(() => discoveryBooks(books,!javaMode), [books]);
   const tags = useMemo(() => getPopularTags(published), [published]);
   const search = query.trim();
   const genres=[...new Set(published.map(b=>b.category.trim()).filter(Boolean))].sort();
