@@ -8,6 +8,7 @@ import {
   useState,
   type PropsWithChildren,
 } from 'react';
+import { javaMode, javaRequest, fetchProfile } from '../data/javaCloud';
 import { useCloud } from '../data/cloud';
 import { samples } from '../features/reader/samples';
 import { isDraftBook } from '../shared/types/domain';
@@ -104,25 +105,30 @@ export function AppProvider({ children }: PropsWithChildren) {
   const [books, setBooks] = useState<Book[]>([]);
   const cloud = useCloud();
   const accountId = cloud.session?.id;
+  const profileRole=activeMode==='WRITER'?'writer':'reader';
+  const profileId=accountId && (javaMode?accountId+'/'+profileRole:accountId);
   const [accountProfile, setAccountProfile] = useState<{ id: string; profile: ReaderProfile }>();
   useEffect(() => {
-    if (!accountId) return;
-    let active = true;
-    void AsyncStorage.getItem(READER_PROFILE_KEY + '/' + accountId)
-      .then((value) => {
-        if (active && value) setAccountProfile({ id: accountId, profile: JSON.parse(value) });
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [accountId]);
+    if (!profileId || !cloud.session) return;
+    let active=true;
+    const token=cloud.session.token;
+    async function load(){
+      const stored=await AsyncStorage.getItem(READER_PROFILE_KEY+'/'+profileId).catch(()=>null);
+      const local=stored?JSON.parse(stored) as ReaderProfile:emptyReaderProfile;
+      if(javaMode){
+        const remote=await fetchProfile(profileRole,token);
+        if(active)setAccountProfile({id:profileId!,profile:remote?{...local,name:remote.displayName,username:remote.handle,bio:remote.bio}:{...emptyReaderProfile,name:cloud.session?.name??''}});
+      }else if(active&&stored)setAccountProfile({id:profileId!,profile:local});
+    }
+    void load().catch(()=>{});
+    return()=>{active=false};
+  },[profileId,profileRole,cloud.session?.token]);
   const { catalog, library } = useMemo(() => {
-    const personal = cloud.session ? [] : books.filter((b) => !isDraftBook(b));
+    const personal = javaMode || cloud.session ? [] : books.filter((b) => !isDraftBook(b));
     const published = [...personal, ...cloud.remote];
-    const source = published.length ? published : samples;
+    const source = javaMode ? published : published.length ? published : samples;
     const merge = (book: Book) => ({ ...book, ...cloud.shelf[book.id] });
-    const available = published.length ? [...published, ...samples] : samples;
+    const available = javaMode ? published : published.length ? [...published, ...samples] : samples;
     return {
       catalog: source.map(merge),
       library: cloud.session ? available.map(merge).filter((b) => b.saved) : [],
@@ -163,7 +169,7 @@ export function AppProvider({ children }: PropsWithChildren) {
       cloud,
       activeMode,
       readerProfile: accountId
-        ? accountProfile?.id === accountId
+        ? accountProfile?.id === profileId
           ? accountProfile.profile
           : { ...emptyReaderProfile, name: cloud.session?.name ?? '' }
         : readerProfile,
@@ -199,9 +205,12 @@ export function AppProvider({ children }: PropsWithChildren) {
           coverUrl: coverUrl.trim(),
           publicLibraryBookIds: [...new Set(publicLibraryBookIds)],
         };
-        if (accountId) {
-          await AsyncStorage.setItem(READER_PROFILE_KEY + '/' + accountId, JSON.stringify(profile));
-          setAccountProfile({ id: accountId, profile });
+        if (accountId && profileId) {
+          if(javaMode && cloud.session){
+            await javaRequest('/profiles/'+profileRole,cloud.session.token,'PUT',{handle:profile.username,displayName:profile.name,bio:profile.bio});
+          }
+          await AsyncStorage.setItem(READER_PROFILE_KEY + '/' + profileId, JSON.stringify(profile));
+          setAccountProfile({ id: profileId, profile });
           return;
         }
         await AsyncStorage.setItem(READER_PROFILE_KEY, JSON.stringify(profile));
@@ -222,6 +231,9 @@ export function AppProvider({ children }: PropsWithChildren) {
     }),
     [
       accountProfile,
+      accountId,
+      profileId,
+      profileRole,
       cloud,
       activeMode,
       readerProfile,
