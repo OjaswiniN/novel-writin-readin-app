@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, Switch, Text, View } from 'react-native';
 import { useApp } from '../../app/AppProvider';
 import { createThemedStyles, useAppTheme } from '../../shared/design/AppTheme';
 import { Screen } from '../../shared/design/Screen';
@@ -8,6 +8,10 @@ import { spacing, typography } from '../../shared/design/theme';
 
 const categories = ['All','Unread','Book updates','Followers','Comments','Awards','Messages','Mentions','Community','Account'] as const;
 type Category = typeof categories[number];
+const channels=['In-app','Push','Email'] as const;
+type Channel=typeof channels[number];
+const topics=['Chapter releases','New followers','Comment replies','Awards','Direct messages','Group messages','Mentions','Community activity','Subscription and account updates','Promotions'] as const;
+type Topic=typeof topics[number];
 
 export function NotificationScreen() {
   const { readerSettings } = useApp();
@@ -17,6 +21,10 @@ export function NotificationScreen() {
   const [category,setCategory]=useState<Category>('All');
   const [showPreferences,setShowPreferences]=useState(false);
   const [frequency,setFrequency]=useState('Grouped');
+  const [showChannels,setShowChannels]=useState(false);
+  const [preferences,setPreferences]=useState<Partial<Record<Topic,Partial<Record<Channel,boolean>>>>>({});
+  function isOn(topic:Topic,channel:Channel){return preferences[topic]?.[channel]??(topic!=='Promotions'&&channel==='In-app');}
+  function change(topic:Topic,channel:Channel,value:boolean){setPreferences(old=>({...old,[topic]:{...old[topic],[channel]:value}}));}
 
   return (
     <Screen>
@@ -39,6 +47,15 @@ export function NotificationScreen() {
         <Text style={styles.detail}>Grouped updates combine consecutive releases for the same book within a 15-minute window. Different books stay separate.</Text>
         <Text style={styles.detail}>Example: 10 new chapters in one book → one notification.</Text>
         <Text style={styles.detail}>Session preview only. Account preferences, email, push delivery and release grouping are not connected yet.</Text>
+      </View>}
+      <Pressable accessibilityRole="button" accessibilityState={{expanded:showChannels}} onPress={()=>setShowChannels(v=>!v)} style={{paddingVertical:16}}><Text style={{...typography.heading,color:colors.accent}}>Notification channels {showChannels?'−':'+'}</Text></Pressable>
+      {showChannels&&<View style={{gap:12,padding:16,borderRadius:16,backgroundColor:colors.surface,borderWidth:1,borderColor:colors.border}}>
+        <Text style={styles.detail}>Choose how each type of activity should reach you. In-app notifications follow your existing account setting.</Text>
+        {topics.map(topic=><View key={topic} style={{gap:8,paddingVertical:10,borderBottomWidth:1,borderBottomColor:colors.border}}>
+          <Text style={{...typography.heading,color:colors.ink,fontSize:15}}>{topic}</Text>
+          <View style={{flexDirection:'row',flexWrap:'wrap',gap:16}}>{channels.map(channel=><View key={channel} style={{alignItems:'center',gap:4}}><Text style={{...typography.caption,color:colors.muted}}>{channel}</Text><Switch accessibilityLabel={topic+' '+channel} value={channel==='In-app'&&!enabled?false:isOn(topic,channel)} disabled={channel==='In-app'&&!enabled} onValueChange={v=>change(topic,channel,v)} trackColor={{true:colors.accentFill,false:colors.border}}/></View>)}</View>
+        </View>)}
+        <Text style={styles.detail}>Promotions, push and email are off by default in this preview. Essential security notices may require separate delivery rules. These session preferences do not yet change account settings or send notifications.</Text>
       </View>}
     </Screen>
   );
