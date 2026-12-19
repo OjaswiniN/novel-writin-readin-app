@@ -1,0 +1,20 @@
+spring:
+  application:
+    name: taleo-api
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/taleo}
+    username: ${DATABASE_USER:taleo}
+    password: ${DATABASE_PASSWORD}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+server:
+  port: ${PORT:8080}
