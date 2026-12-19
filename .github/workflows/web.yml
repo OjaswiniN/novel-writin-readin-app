@@ -23,8 +23,9 @@ jobs:
       - run: pip install playwright && playwright install --with-deps chromium
       - name: Test public catalog and web server
         run: |
-          DB_PATH=:memory: npm run serve &
-          curl --retry 8 --retry-connrefused -fsS http://127.0.0.1:3000/ -o /dev/null
+          docker build -t wrivo:test .
+          docker run -d --rm -p 127.0.0.1:3000:3000 -e DB_PATH=:memory: wrivo:test
+          curl --retry 8 --retry-all-errors -fsS http://127.0.0.1:3000/ -o /dev/null
           curl -fsS http://127.0.0.1:3000/api/stories | grep -Fx '[]'
           python tests/journey.py 3000
       - uses: actions/upload-artifact@v4
@@ -35,3 +36,5 @@ jobs:
             server/
             package.json
             package-lock.json
+            Dockerfile
+            .dockerignore

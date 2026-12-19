@@ -27,7 +27,7 @@ playwright install chromium
 python tests/journey.py 3000
 ```
 
-The web workflow builds and runs these checks and uploads the release. For the release artifact run npm ci --legacy-peer-deps before npm run serve. For a container, build with `docker build -t wrivo .` and run `docker run -p 127.0.0.1:3000:3000 -v wrivo-data:/data wrivo`. Use one API process per database and terminate HTTPS at a trusted proxy. There is no automatic deployment to a public host.
+The web workflow builds and runs these checks and uploads the release. For the release artifact run npm ci --legacy-peer-deps before npm run serve. For a container, export the web client first, then build with `docker build -t wrivo .` and run `docker run -p 127.0.0.1:3000:3000 -v wrivo-data:/data wrivo`. Use one API process per database and terminate HTTPS at a trusted proxy. There is no automatic deployment to a public host.
 
 ## Account access
 
@@ -36,7 +36,7 @@ Guests can preview and read public chapters. Saving, syncing, opening a personal
 ### Enable Google
 
 1. Create a web OAuth client in Google Cloud with the web origin listed under authorized JavaScript origins. Configure branding, audience and test users as applicable.
-2. Use that same web client ID for EXPO_PUBLIC_GOOGLE_CLIENT_ID during Expo export and GOOGLE_CLIENT_ID on the running API. CI takes the public value from repository variable GOOGLE_CLIENT_ID. Docker accepts --build-arg EXPO_PUBLIC_GOOGLE_CLIENT_ID and runtime -e GOOGLE_CLIENT_ID. No client secret belongs in the app.
+2. Use that same web client ID for EXPO_PUBLIC_GOOGLE_CLIENT_ID during Expo export and GOOGLE_CLIENT_ID on the running API. CI takes the public value from repository variable GOOGLE_CLIENT_ID. Build dist with EXPO_PUBLIC_GOOGLE_CLIENT_ID before packaging it in Docker. Pass -e GOOGLE_CLIENT_ID at runtime. No client secret belongs in the app.
 3. For iOS, register the final bundle ID, set EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID and GOOGLE_IOS_URL_SCHEME to the iOS client ID and its reversed scheme respectively. Register the Android package and signing SHA-1 for each distribution channel. Configure matching Expo bundle and package identifiers before building. Use native development builds with EXPO_PUBLIC_API_URL pointing to the HTTPS server. Expo Go lacks the Google native module.
 4. Verify first login creates an account and subsequent logins return to the same library. The server verifies the Google ID token and keys the account by Google subject. Google identities and username accounts are separate. Google authentication does not grant Drive access.
 
