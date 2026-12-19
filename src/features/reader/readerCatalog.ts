@@ -1,3 +1,4 @@
+import { samples } from './samples';
 import { isDraftBook, type Book } from '../../shared/types/domain';
 
 export const readerGenres = ['Romance', 'Comedy', 'Crime', 'Mystery', 'Thriller', 'Poetry'] as const;
@@ -13,6 +14,11 @@ export function getReaderGenres(published: Book[]) {
 
 export function getPublishedBooks(books: Book[]) {
   return books.filter((book) => !isDraftBook(book));
+}
+
+export function discoveryBooks(books: Book[]) {
+  const published = getPublishedBooks(books);
+  return published.length ? published : samples;
 }
 
 export function searchStories(published: Book[], query: string) {

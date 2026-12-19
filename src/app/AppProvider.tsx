@@ -1,10 +1,34 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type PropsWithChildren } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PropsWithChildren,
+} from 'react';
+import { useCloud } from '../data/cloud';
+import { samples } from '../features/reader/samples';
+import { isDraftBook } from '../shared/types/domain';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { normalizeProfileLink, type AppMode, type Book, type LibraryBookAction, type ReaderProfile } from '../shared/types/domain';
+import {
+  normalizeProfileLink,
+  type AppMode,
+  type Book,
+  type LibraryBookAction,
+  type ReaderProfile,
+} from '../shared/types/domain';
 import { mockRepository } from '../data/mock/mockRepository';
-import { defaultReaderSettings, loadReaderSettings, persistReaderSettings, type ReaderSettings } from '../data/readerSettings';
+import {
+  defaultReaderSettings,
+  loadReaderSettings,
+  persistReaderSettings,
+  type ReaderSettings,
+} from '../data/readerSettings';
 
 type AppContextValue = {
+  cloud: ReturnType<typeof useCloud>;
   activeMode: AppMode;
   setActiveMode: (mode: AppMode) => Promise<void>;
   readerProfile: ReaderProfile;
@@ -12,6 +36,7 @@ type AppContextValue = {
   readerSettings: ReaderSettings;
   updateReaderSettings: (changes: Partial<ReaderSettings>) => Promise<void>;
   books: Book[];
+  catalog: Book[];
   library: Book[];
   loading: boolean;
   saveBook: (book: Book) => Promise<void>;
@@ -22,7 +47,15 @@ const ACTIVE_MODE_KEY = '@wrivo/active-mode';
 const READER_NAME_KEY = '@wrivo/reader-name';
 const READER_PROFILE_KEY = '@wrivo/reader-profile';
 const emptyReaderProfile: ReaderProfile = {
-  name: '', username: '', bio: '', gender: '', location: '', links: [], photoUrl: '', coverUrl: '', publicLibraryBookIds: [],
+  name: '',
+  username: '',
+  bio: '',
+  gender: '',
+  location: '',
+  links: [],
+  photoUrl: '',
+  coverUrl: '',
+  publicLibraryBookIds: [],
 };
 
 function normalizeProfileLinks(links: unknown) {
@@ -43,7 +76,7 @@ async function loadReaderProfile(): Promise<ReaderProfile> {
     try {
       const profile = JSON.parse(storedProfile) as Partial<ReaderProfile> | null;
       return {
-        name: typeof profile?.name === 'string' ? profile.name : storedName ?? '',
+        name: typeof profile?.name === 'string' ? profile.name : (storedName ?? ''),
         username: typeof profile?.username === 'string' ? profile.username : '',
         bio: typeof profile?.bio === 'string' ? profile.bio : '',
         gender: typeof profile?.gender === 'string' ? profile.gender : '',
@@ -69,7 +102,32 @@ export function AppProvider({ children }: PropsWithChildren) {
   const currentSettings = useRef(defaultReaderSettings);
   const settingsWrites = useRef(Promise.resolve());
   const [books, setBooks] = useState<Book[]>([]);
-  const library = useMemo(() => mockRepository.getLibrary(books), [books]);
+  const cloud = useCloud();
+  const accountId = cloud.session?.id;
+  const [accountProfile, setAccountProfile] = useState<{ id: string; profile: ReaderProfile }>();
+  useEffect(() => {
+    if (!accountId) return;
+    let active = true;
+    void AsyncStorage.getItem(READER_PROFILE_KEY + '/' + accountId)
+      .then((value) => {
+        if (active && value) setAccountProfile({ id: accountId, profile: JSON.parse(value) });
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [accountId]);
+  const { catalog, library } = useMemo(() => {
+    const personal = cloud.session ? [] : books.filter((b) => !isDraftBook(b));
+    const published = [...personal, ...cloud.remote];
+    const source = published.length ? published : samples;
+    const merge = (book: Book) => ({ ...book, ...cloud.shelf[book.id] });
+    const available = published.length ? [...published, ...samples] : samples;
+    return {
+      catalog: source.map(merge),
+      library: cloud.session ? available.map(merge).filter((b) => b.saved) : [],
+    };
+  }, [books, cloud.session, cloud.remote, cloud.shelf]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -78,13 +136,15 @@ export function AppProvider({ children }: PropsWithChildren) {
       mockRepository.getBooks(),
       loadReaderProfile(),
       loadReaderSettings(),
-    ]).then(([, nextBooks, profile, settings]) => {
-      setMode('READER');
-      setBooks(nextBooks);
-      setProfile(profile);
-      currentSettings.current = settings;
-      setReaderSettings(settings);
-    }).finally(() => setLoading(false));
+    ])
+      .then(([, nextBooks, profile, settings]) => {
+        setMode('READER');
+        setBooks(nextBooks);
+        setProfile(profile);
+        currentSettings.current = settings;
+        setReaderSettings(settings);
+      })
+      .finally(() => setLoading(false));
   }, []);
 
   const updateReaderSettings = useCallback((changes: Partial<ReaderSettings>) => {
@@ -98,38 +158,86 @@ export function AppProvider({ children }: PropsWithChildren) {
     return write;
   }, []);
 
-  const value = useMemo(() => ({
-    activeMode,
-    readerProfile,
-    readerSettings,
-    updateReaderSettings,
-    books,
-    library,
-    loading,
-    setActiveMode: async (mode: AppMode) => {
-      await Promise.all([mockRepository.setActiveMode(mode), AsyncStorage.setItem(ACTIVE_MODE_KEY, mode)]);
-      setMode(mode);
-    },
-    saveReaderProfile: async ({ name, username, bio, gender, location, links, photoUrl, coverUrl, publicLibraryBookIds }: ReaderProfile) => {
-      const profile = {
-        name: name.trim(), username: username.trim(), bio: bio.trim(),
-        gender: gender.trim(), location: location.trim(), links: normalizeProfileLinks(links),
-        photoUrl: photoUrl.trim(), coverUrl: coverUrl.trim(),
-        publicLibraryBookIds: [...new Set(publicLibraryBookIds)],
-      };
-      await AsyncStorage.setItem(READER_PROFILE_KEY, JSON.stringify(profile));
-      setProfile(profile);
-    },
-    saveBook: async (book: Book) => {
-      const savedBook = await mockRepository.saveBook(book);
-      setBooks((current) => [...current.filter((item) => item.id !== savedBook.id), savedBook]);
-    },
-    changeLibraryBook: async (bookId: string, action: LibraryBookAction) => {
-      const updatedBook = await mockRepository.changeLibraryBook(bookId, action);
-      setBooks((current) => current.map((book) => book.id === bookId ? updatedBook : book));
-    },
-  }), [activeMode, readerProfile, readerSettings, updateReaderSettings, books, library, loading]);
+  const value = useMemo(
+    () => ({
+      cloud,
+      activeMode,
+      readerProfile: accountId
+        ? accountProfile?.id === accountId
+          ? accountProfile.profile
+          : { ...emptyReaderProfile, name: cloud.session?.name ?? '' }
+        : readerProfile,
+      readerSettings,
+      updateReaderSettings,
+      books: books.filter((b) => !b.deviceOwner || b.deviceOwner === accountId),
+      catalog,
+      library,
+      loading,
+      setActiveMode: async (mode: AppMode) => {
+        await Promise.all([mockRepository.setActiveMode(mode), AsyncStorage.setItem(ACTIVE_MODE_KEY, mode)]);
+        setMode(mode);
+      },
+      saveReaderProfile: async ({
+        name,
+        username,
+        bio,
+        gender,
+        location,
+        links,
+        photoUrl,
+        coverUrl,
+        publicLibraryBookIds,
+      }: ReaderProfile) => {
+        const profile = {
+          name: name.trim(),
+          username: username.trim(),
+          bio: bio.trim(),
+          gender: gender.trim(),
+          location: location.trim(),
+          links: normalizeProfileLinks(links),
+          photoUrl: photoUrl.trim(),
+          coverUrl: coverUrl.trim(),
+          publicLibraryBookIds: [...new Set(publicLibraryBookIds)],
+        };
+        if (accountId) {
+          await AsyncStorage.setItem(READER_PROFILE_KEY + '/' + accountId, JSON.stringify(profile));
+          setAccountProfile({ id: accountId, profile });
+          return;
+        }
+        await AsyncStorage.setItem(READER_PROFILE_KEY, JSON.stringify(profile));
+        setProfile(profile);
+      },
+      saveBook: async (book: Book) => {
+        const savedBook = await mockRepository.saveBook(book);
+        setBooks((current) => [...current.filter((item) => item.id !== savedBook.id), savedBook]);
+      },
+      changeLibraryBook: async (bookId: string, action: LibraryBookAction) => {
+        const book = library.find((b) => b.id === bookId);
+        if (!book) throw Error('Story unavailable');
+        await cloud.record(book, {
+          saved: action !== 'remove',
+          archivedAt: action === 'archive' ? Date.now() : undefined,
+        });
+      },
+    }),
+    [
+      accountProfile,
+      cloud,
+      activeMode,
+      readerProfile,
+      readerSettings,
+      updateReaderSettings,
+      books,
+      catalog,
+      library,
+      loading,
+    ],
+  );
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }
 
-export function useApp() { const context = useContext(AppContext); if (!context) throw new Error('useApp must be used inside AppProvider'); return context; }
+export function useApp() {
+  const context = useContext(AppContext);
+  if (!context) throw new Error('useApp must be used inside AppProvider');
+  return context;
+}
