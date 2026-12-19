@@ -22,7 +22,7 @@ export function LiveReadingRoom({book,close}:{book:Book;close:()=>void}){
   const [chapter,setChapter]=useState<ServerChapter>();
   const [error,setError]=useState('');
   const [retry,setRetry]=useState(0);
-  const progress=useRef<ServerProgress>();
+  const progress=useRef<ServerProgress|undefined>(undefined);
   useEffect(()=>{
     let active=true;setError('');setItems([]);setChapter(undefined);setIndex(-1);progress.current=undefined;
     if(!token){setError('Sign in to read this book.');return;}
