@@ -12,6 +12,11 @@ export function DirectMessagesDialog({ onClose }: { onClose: () => void }) {
   const { palette } = useAppTheme();
   const [filter, setFilter] = useState<Filter>('All');
   const [search, setSearch] = useState('');
+  const [privacy, setPrivacy] = useState(false);
+  const [requests, setRequests] = useState('Followers');
+  const [receipts, setReceipts] = useState(false);
+  const [online, setOnline] = useState(false);
+  const [invites, setInvites] = useState(false);
   const [compose, setCompose] = useState(false);
   const [recipient, setRecipient] = useState('');
   const [draft, setDraft] = useState('');
@@ -25,10 +30,16 @@ export function DirectMessagesDialog({ onClose }: { onClose: () => void }) {
   const inputStyle = { color: palette.forest, backgroundColor: palette.sage, borderRadius: 12, padding: 12, fontSize: 15 };
   const empty = filter === 'Groups' ? 'No group conversations' : filter === 'Requests' ? 'No message requests' : filter === 'Unread' ? 'No unread messages' : 'No conversations yet';
   return (
-    <ReaderDialog title={compose ? 'New message' : 'Messages'} onClose={onClose}>
+    <ReaderDialog title={privacy ? 'Messaging privacy' : compose ? 'New message' : 'Messages'} onClose={onClose}>
       <View style={{ gap: 12 }}>
         <Text style={{ ...typography.caption, color: palette.muted }}>Messaging preview · Delivery is not connected.</Text>
-        {compose ? <>
+        {privacy ? <ScrollView style={{maxHeight:420}} contentContainerStyle={{gap:14}}>
+          <Pressable accessibilityRole="button" onPress={()=>setPrivacy(false)}><Text style={{color:palette.green}}>‹ Back to inbox</Text></Pressable>
+          <Text style={{...typography.heading,color:palette.forest}}>Who can request a conversation?</Text>
+          {['Everyone','Followers','Nobody'].map(v=><Pressable key={v} accessibilityRole="radio" accessibilityState={{checked:requests===v}} onPress={()=>setRequests(v)} style={{padding:12,borderRadius:12,backgroundColor:palette.sage,flexDirection:'row',justifyContent:'space-between'}}><Text style={{color:palette.forest}}>{v}</Text><Ionicons name={requests===v?'radio-button-on':'radio-button-off'} size={20} color={palette.green}/></Pressable>)}
+          {([{label:'Read receipts',value:receipts,change:setReceipts},{label:'Show online status',value:online,change:setOnline},{label:'Allow group invitations',value:invites,change:setInvites}]).map(item=><Pressable key={item.label} accessibilityRole="switch" accessibilityState={{checked:item.value}} onPress={()=>item.change(!item.value)} style={{padding:12,borderRadius:12,backgroundColor:palette.sage,flexDirection:'row',justifyContent:'space-between'}}><Text style={{color:palette.forest}}>{item.label}</Text><Ionicons name={item.value?'toggle':'toggle-outline'} size={26} color={palette.green}/></Pressable>)}
+          <Text style={{...typography.caption,color:palette.muted}}>Session preview only. These choices do not yet enforce permissions or change account settings.</Text>
+        </ScrollView> : compose ? <>
           <Pressable accessibilityRole="button" onPress={() => setCompose(false)}><Text style={{ color: palette.green }}>‹ Back to inbox</Text></Pressable>
           <View style={{flexDirection:"row",gap:12}}>{[false,true].map(g=><Pressable key={String(g)} accessibilityRole="button" accessibilityState={{selected:group===g}} onPress={()=>setGroup(g)} style={{padding:10,borderRadius:12,backgroundColor:group===g?palette.greenFill:palette.sage}}><Text style={{color:group===g?"#FFFFFF":palette.forest}}>{g?"Group draft":"Direct message"}</Text></Pressable>)}</View>
           <TextInput accessibilityLabel={group?"Group name":"Recipient username"} placeholder={group?"Group name":"Recipient username"} placeholderTextColor={palette.muted} value={recipient} onChangeText={setRecipient} autoCapitalize="none" style={inputStyle} maxLength={80}/>
@@ -40,6 +51,7 @@ export function DirectMessagesDialog({ onClose }: { onClose: () => void }) {
         </> : <>
           <View style={{flexDirection:'row',alignItems:'center',gap:8}}>
             <TextInput accessibilityLabel="Search conversations" placeholder="Search conversations" placeholderTextColor={palette.muted} value={search} onChangeText={setSearch} style={[inputStyle,{flex:1}]}/>
+            <Pressable accessibilityRole="button" accessibilityLabel="Messaging privacy" onPress={()=>setPrivacy(true)} style={{padding:12,backgroundColor:palette.sage,borderRadius:12}}><Ionicons name="settings-outline" size={22} color={palette.green}/></Pressable>
             <Pressable accessibilityRole="button" accessibilityLabel="New message" onPress={openNew} style={{padding:12,backgroundColor:palette.sage,borderRadius:12}}><Ionicons name="create-outline" size={22} color={palette.green}/></Pressable>
           </View>
           <View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>
@@ -49,7 +61,7 @@ export function DirectMessagesDialog({ onClose }: { onClose: () => void }) {
             {visibleDrafts.length>0?visibleDrafts.map(d=><View key={d.id} style={{width:"100%",padding:12,borderRadius:12,backgroundColor:palette.sage,gap:6}}><Pressable onPress={()=>{setEditing(d.id);setRecipient(d.recipient);setDraft(d.body);setGroup(d.group);setMembers(d.members);setCompose(true)}}><Text style={{...typography.heading,color:palette.forest}}>{d.recipient}</Text><Text numberOfLines={2} style={{color:palette.muted}}>{d.body}</Text><Text style={{color:palette.green,fontSize:12}}>{d.group?"Group":"Direct"} · Unsent session draft</Text></Pressable><Pressable accessibilityRole="button" onPress={()=>setDrafts(old=>old.filter(x=>x.id!==d.id))}><Text style={{color:palette.danger}}>Discard draft</Text></Pressable></View>):<>
             <Ionicons name="chatbubbles-outline" size={36} color={palette.green}/>
             <Text style={{...typography.heading,color:palette.forest,textAlign:'center'}}>{search.trim()?'No conversations found':empty}</Text>
-            <Text style={{...typography.caption,color:palette.muted,textAlign:'center'}}>Conversations will appear here when messaging is connected.</Text></>}
+            <Text style={{...typography.caption,color:palette.muted,textAlign:'center'}}>{filter==="Requests"?"Requests from people outside your permitted contacts will require server-side permission checks. No requests are connected yet.":"Conversations will appear here when messaging is connected."}</Text></>}
           </ScrollView>
         </>}
       </View>
