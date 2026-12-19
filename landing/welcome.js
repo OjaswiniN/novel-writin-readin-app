@@ -18,3 +18,16 @@ for (const button of views) {
     }
   });
 }
+
+const ending = document.querySelector('#ending');
+const endings = [
+  ending.textContent,
+  'This morning the envelope was already open. Inside, in my own handwriting, were six words. “Mum, please come and get me.”'
+];
+const versions = document.querySelectorAll('.versions button');
+versions.forEach((button, index) => {
+  button.onclick = () => {
+    ending.textContent = endings[index];
+    versions.forEach(view => view.setAttribute('aria-pressed', String(view === button)));
+  };
+});

@@ -125,3 +125,23 @@ h1{font-size:clamp(46px,6.1vw,93px)}
 .scene picture{aspect-ratio:auto;max-height:420px;overflow:auto;border-radius:15px}
 .switches button{padding:13px 18px}
 }
+
+:root{--ink:#242127;--paper:#fffdf8;--rule:#dcd6ca;--accent:#59399e}
+.hero{background:linear-gradient(110deg,#fffdf8,#f4eddf)}
+.tour{background:#f3efe7;border-radius:0}
+.pill,.account .pill,.switches,.switches button{border-radius:6px}
+.grid article{background:none;border:0;border-top:1px solid var(--ink);padding:22px 0;border-radius:0}
+.grid{column-gap:4%}
+.grid article h3{font:700 26px/1.24 P,Georgia,serif}
+#studio{background:#252134}
+#studio .paper{transform:none;border-radius:2px;box-shadow:5px 5px #dbd1c3,10px 10px #a39a91}
+.paperhead{padding-bottom:16px;border-bottom:1px solid var(--rule)}
+#ending{min-height:7em}
+.versions{display:flex;gap:16px;border-top:1px solid var(--rule)}
+.versions button{background:none;border:none;border-top:3px solid transparent;color:#615967;cursor:pointer;font:700 14px M,sans-serif;padding:12px 0}
+.versions [aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
+.rights{list-style:none;padding:0;margin:24px 0 32px;color:#e6e0ed}
+.rights li{padding:12px 0;border-top:1px solid #ffffff30}
+.rights b{color:white}
+@media(max-width:800px){#studio .paper{order:2;margin:0 10px 0 0}}
+#studio p em{color:inherit}
