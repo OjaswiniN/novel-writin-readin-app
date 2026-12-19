@@ -11,7 +11,12 @@ import { row } from '../../shared/design/Controls';
 import { useAppTheme } from '../../shared/design/AppTheme';
 import { typography } from '../../shared/design/theme';
 
-export function ReadingRoom({ book, close }: { book: Book; close: () => void }) {
+export function ReadingRoom({ book, close,onPageProgress,onChapterFinished,chapterOptions,activeChapter,onSelectChapter }: {
+  book: Book; close: () => void;
+  onPageProgress?:(chapter:Chapter,offset:number)=>Promise<void>;
+  onChapterFinished?:()=>void;
+  chapterOptions?:string[];activeChapter?:number;onSelectChapter?:(index:number)=>void;
+}) {
   const { cloud } = useApp();
   const { colors: base } = useAppTheme();
   const [paper,setPaper]=useState('White');
@@ -34,7 +39,7 @@ export function ReadingRoom({ book, close }: { book: Book; close: () => void }) 
   const [marks,setMarks]=useState<number[]>([]);
   const [markError,setMarkError]=useState('');
   const [marksReady,setMarksReady]=useState(false);
-  const markKey='@taleo/reader-bookmarks/'+(cloud.session?.id??'local')+'/'+book.id;
+  const markKey='@taleo/reader-bookmarks/'+(cloud.session?.id??'local')+'/'+book.id+'/'+(book.chapters?.[0]?.id??'all');
   useEffect(()=>{let active=true;setMarksReady(false);setMarks([]);AsyncStorage.getItem(markKey).then(raw=>{if(active){const v=JSON.parse(raw??'[]');setMarks(Array.isArray(v)?v.filter(n=>Number.isInteger(n)&&n>=0):[]);setMarksReady(true)}}).catch(()=>{if(active)setMarkError('Bookmarks could not load.')});return()=>{active=false}},[markKey]);
   async function toggleMark(n:number){if(!marksReady)return;const next=marks.includes(n)?marks.filter(x=>x!==n):[...marks,n];setMarksReady(false);try{await AsyncStorage.setItem(markKey,JSON.stringify(next));setMarks(next);setMarkError('')}catch{setMarkError('Bookmark could not save.')}finally{setMarksReady(true)}}
   const pages = (
@@ -108,13 +113,17 @@ export function ReadingRoom({ book, close }: { book: Book; close: () => void }) 
     setBusy(true);
     setError('');
     try {
-      if (track)
+      if(onPageProgress){
+        const target=pages[finish?position:next];
+        if(target)await onPageProgress(target.chapter,Array.from(finish?target.chapter.body:target.chapter.body.slice(0,target.start)).length);
+      }else if (track)
         await cloud.record(book, {
           position: next,
           lastReadAt: Date.now(),
           progress: finish ? 100 : Math.max(1, Math.floor((100 * next) / pages.length)),
         });
-      if (exit) close();
+      if(finish&&onChapterFinished)onChapterFinished();
+      else if (exit) close();
       else setPosition(next);
     } catch {
       setError('Progress could not sync. You can still read on this device.');
@@ -160,7 +169,7 @@ export function ReadingRoom({ book, close }: { book: Book; close: () => void }) 
           <ReaderButton secondary label="Restore original defaults" onPress={resetAppearance}/>
           {!!prefsError&&<Text style={{color:c.muted}}>{prefsError}</Text>}
           </ScrollView>}
-          {contents&&<ScrollView style={{maxHeight:180}}>{pages.map((p,i)=>p.start===0?<Pressable key={i} disabled={busy} onPress={()=>{setContents(false);void go(i)}} style={{padding:12,borderBottomWidth:1,borderColor:c.border}}><Text style={{color:c.ink}}>{p.title}</Text></Pressable>:null)}</ScrollView>}
+          {contents&&<ScrollView style={{maxHeight:180}}>{chapterOptions?chapterOptions.map((title,i)=><Pressable key={i} disabled={busy||i===activeChapter} onPress={()=>{setContents(false);onSelectChapter?.(i)}} style={{padding:12,borderBottomWidth:1,borderColor:c.border}}><Text style={{color:c.ink}}>{title}</Text></Pressable>):pages.map((p,i)=>p.start===0?<Pressable key={i} disabled={busy} onPress={()=>{setContents(false);void go(i)}} style={{padding:12,borderBottomWidth:1,borderColor:c.border}}><Text style={{color:c.ink}}>{p.title}</Text></Pressable>:null)}</ScrollView>}
           {selection&&!focus&&<View style={{borderWidth:1,borderColor:c.border,borderRadius:12,padding:12,gap:8}}>
             <View style={[row,{justifyContent:'space-between'}]}><Text style={{color:c.ink,fontWeight:'600'}}>Paragraph tools</Text><ReaderButton secondary label="Close" onPress={()=>setSelection(null)}/></View>
             <Text numberOfLines={2} style={{color:c.muted}}>{selection.text}</Text>
@@ -264,7 +273,7 @@ export function ReadingRoom({ book, close }: { book: Book; close: () => void }) 
               {position + 1} / {pages.length}
             </Text>
             {position + 1 === pages.length ? (
-              <ReaderButton disabled={busy} label="Finish" onPress={() => void go(0, true, true)} />
+              <ReaderButton disabled={busy} label={onChapterFinished?"Next chapter":"Finish"} onPress={() => void go(0, true, true)} />
             ) : (
               <ReaderButton disabled={busy} label="Next" onPress={() => void go(position + 1)} />
             )}
