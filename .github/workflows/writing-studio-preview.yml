@@ -5,10 +5,8 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-  pages: write
-  id-token: write
 concurrency:
-  group: pages
+  group: writing-studio-preview
   cancel-in-progress: true
 jobs:
   build:
@@ -27,17 +25,7 @@ jobs:
           grep -q 'Studio 9' dist/_expo/static/js/web/*.js
           printf '%s\n' "$GITHUB_SHA" > dist/build-version.txt
       - run: touch dist/.nojekyll
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-artifact@v4
         with:
+          name: writing-studio-preview
           path: dist
-  deploy:
-    needs: build
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: Deploy
-        id: deployment
-        uses: actions/deploy-pages@v4
