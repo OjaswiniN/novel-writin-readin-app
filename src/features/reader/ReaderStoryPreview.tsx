@@ -70,8 +70,10 @@ export function StoryDetails({ book, onClose }: { book: Book; onClose: () => voi
   const [tab,setTab]=useState<'Overview'|'Chapters'|'Reviews'|'Discussion'>('Overview');
   const [rating,setRating]=useState(0);
   const [purchasePreview,setPurchasePreview]=useState(false);
-  const [purchaseCurrency,setPurchaseCurrency]=useState<'INR'|'USD'|'GBP'>('INR');
+  const [selectedChapters,setSelectedChapters]=useState<number[]>([]);
   const [purchaseChoice,setPurchaseChoice]=useState<'chapter'|'book'>('chapter');
+  const previewChapters=(book.chapters??[]).map((chapter,index)=>({title:chapter.title,index,price:5}));
+  const previewTotal=purchaseChoice==='book'?Math.min(499,Math.max(29,previewChapters.length*5)):selectedChapters.length*5;
   const [review,setReview]=useState('');
   const [spoiler,setSpoiler]=useState(false);
   const [reviewDraft,setReviewDraft]=useState<{rating:number;body:string;spoiler:boolean}|null>(null);
@@ -160,9 +162,12 @@ export function StoryDetails({ book, onClose }: { book: Book; onClose: () => voi
             <Pressable accessibilityRole="button" accessibilityState={{expanded:purchasePreview}} onPress={()=>setPurchasePreview(v=>!v)}><Text style={styles.storyGenre}>{purchasePreview?'Close purchase preview':'Purchase options preview'}</Text></Pressable>
             {purchasePreview&&<View style={{gap:12,padding:14,borderRadius:14,backgroundColor:palette.sage}}>
               <Text style={styles.sectionTitle}>Unlock reading</Text><Text style={styles.mutedText}>Checkout design preview only. No actual price or purchase entitlement is available for this story.</Text>
-              <View style={{flexDirection:'row',gap:10}}>{(['INR','USD','GBP'] as const).map(x=><Pressable key={x} accessibilityRole="radio" accessibilityState={{checked:purchaseCurrency===x}} onPress={()=>setPurchaseCurrency(x)} style={{padding:8,borderRadius:8,backgroundColor:purchaseCurrency===x?palette.greenFill:palette.panel}}><Text style={{color:purchaseCurrency===x?'#FFFFFF':palette.forest}}>{x}</Text></Pressable>)}</View>
-              {(['chapter','book'] as const).map(x=><Pressable key={x} accessibilityRole="radio" accessibilityState={{checked:purchaseChoice===x}} onPress={()=>setPurchaseChoice(x)} style={{padding:12,borderRadius:10,backgroundColor:palette.panel,gap:4}}><Text style={styles.storyTitle}>{purchaseChoice===x?'◉':'○'} {x==='chapter'?'Unlock individual chapter':'Unlock full book'}</Text><Text style={styles.mutedText}>Price in {purchaseCurrency} · Awaiting catalog pricing</Text></Pressable>)}
-              <Text style={styles.mutedText}>Previously purchased chapters should be credited towards an eligible full-book upgrade. Final price, taxes and available payment methods must be verified before payment.</Text>
+              <Text style={styles.storyGenre}>India · INR · Sample prices only</Text>
+              {(['chapter','book'] as const).map(x=><Pressable key={x} accessibilityRole="radio" accessibilityState={{checked:purchaseChoice===x}} onPress={()=>setPurchaseChoice(x)}><Text style={styles.storyTitle}>{purchaseChoice===x?'◉':'○'} {x==='chapter'?'Choose chapters':'Complete book'}</Text></Pressable>)}
+              {purchaseChoice==='chapter'&&previewChapters.map(ch=><Pressable key={ch.index} accessibilityRole="checkbox" accessibilityState={{checked:selectedChapters.includes(ch.index)}} onPress={()=>setSelectedChapters(old=>old.includes(ch.index)?old.filter(i=>i!==ch.index):[...old,ch.index])} style={{padding:10,backgroundColor:palette.panel,borderRadius:8}}><Text style={styles.storyTitle}>{selectedChapters.includes(ch.index)?'☑':'☐'} {ch.title||'Chapter '+(ch.index+1)} · ₹{ch.price}</Text></Pressable>)}
+              <Text style={styles.storyTitle}>Illustrative total: ₹{previewTotal}</Text>
+              <Text style={styles.mutedText}>UPI and cards planned. Subscriptions and international payments are on hold. Actual prices, previously purchased chapter credits and access require verified server data.</Text>
+              <Text style={styles.sectionTitle}>Purchase history</Text><Text style={styles.mutedText}>No verified purchase history connected. Completed purchases will show book or chapter name and date/time.</Text>
               <Button label="Checkout unavailable" disabled onPress={()=>{}}/>
             </View>}
             {pending && !cloud.session && <CloudAccount open />}
