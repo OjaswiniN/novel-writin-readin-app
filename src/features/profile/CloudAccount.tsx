@@ -1,3 +1,4 @@
+import { javaMode } from '../../data/javaCloud';
 import { GoogleButton } from './GoogleButton';
 import { ZxcvbnFactory } from '@zxcvbn-ts/core';
 import { dictionary, adjacencyGraphs } from '@zxcvbn-ts/language-common';
@@ -19,7 +20,8 @@ export function CloudAccount({ open = false, entry }: { open?: boolean; entry?: 
   const [create, setCreate] = useState(entry==='signup');
   const size = Array.from(password).length;
   const score = create && password ? meter.check(password, [name]).score : 0;
-  const strength = size < 8 || score < 2 ? 'Weak' : score < 4 ? 'Fair' : 'Strong';
+  const minimum=javaMode?12:8;
+  const strength = size < minimum || score < 2 ? 'Weak' : score < 4 ? 'Fair' : 'Strong';
   async function login(create: boolean, credential?: string) {
     setBusy(true);
     setError('');
@@ -98,7 +100,7 @@ export function CloudAccount({ open = false, entry }: { open?: boolean; entry?: 
           />
           <Field
             label="Password"
-            placeholder="At least 8 characters"
+            placeholder={javaMode?"At least 12 characters":"At least 8 characters"}
             secureTextEntry
             value={password}
             onChangeText={setPassword}
@@ -117,13 +119,13 @@ export function CloudAccount({ open = false, entry }: { open?: boolean; entry?: 
               </View>
               <Text accessibilityLiveRegion="polite" style={{ color: c.ink }}>
                 {strength}
-                {size < 8 ? ' · Minimum 8 characters' : ''}
+                {size < minimum ? ' · Minimum '+minimum+' characters' : ''}
               </Text>
             </View>
           )}
           <View style={row}>
             <Button
-              disabled={busy || !name || size < 8 || size > 256}
+              disabled={busy || !name || size < minimum || size > (javaMode?72:256)}
               label={create ? 'Create account' : 'Sign in'}
               onPress={() => void login(create)}
             />
@@ -137,9 +139,9 @@ export function CloudAccount({ open = false, entry }: { open?: boolean; entry?: 
               }}
             />
           </View>
-          <GoogleButton onToken={(token) => void login(false, token)} onError={setError} />
+          {!javaMode&&<GoogleButton onToken={(token) => void login(false, token)} onError={setError} />}
           <Text style={[typography.caption, { color: c.muted }]}>
-            This session ends on reload. You can read without signing in.
+            {javaMode?'This session ends on reload. Sign in to read the live catalog.':'This session ends on reload. You can read without signing in.'}
           </Text>
           {!!error && (
             <Text accessibilityRole="alert" style={{ color: c.ink }}>
