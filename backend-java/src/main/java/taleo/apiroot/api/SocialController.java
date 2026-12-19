@@ -17,7 +17,8 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api/v1/social/{role}")
 class SocialController {
     private final JdbcTemplate jdbc;
-    SocialController(JdbcTemplate jdbc) {this.jdbc=jdbc;}
+    private final PrivacyRules privacy;
+    SocialController(JdbcTemplate jdbc,PrivacyRules privacy) {this.jdbc=jdbc;this.privacy=privacy;}
     record Target(UUID account,String role) {}
     record PublicProfile(String role,String handle,String displayName) {}
     record FollowStats(long followers,long following,boolean followedByMe) {}
@@ -37,6 +38,7 @@ class SocialController {
     void follow(@AuthenticationPrincipal UUID account,@PathVariable String role,@PathVariable String targetRole,@PathVariable String handle) {
         profile(account,role);Target target=target(targetRole,handle);
         if(account.equals(target.account())) throw error(HttpStatus.BAD_REQUEST,"Cannot follow your own account");
+        privacy.checkPair(account,target.account());
         jdbc.update("insert into profile_follows(follower_account,follower_role,target_account,target_role) values (?,?,?,?) on conflict do nothing",
             account,role,target.account(),target.role());
     }
