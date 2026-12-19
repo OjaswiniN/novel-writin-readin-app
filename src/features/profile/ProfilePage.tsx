@@ -1,7 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {CloudAccount} from './CloudAccount';
-import { Image, Linking, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Image, Linking, TextInput, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { spacing, typography } from '../../shared/design/theme';
 import type { Book, ReaderProfile } from '../../shared/types/domain';
@@ -181,7 +182,7 @@ export function ProfilePage({ profile, publicBooks, controls, followerCount, fol
                   </View>
                 )}
               </View>
-            ) : <View style={styles.section}><View style={styles.libraryEmpty}><View style={styles.libraryIcon}><Ionicons name={section==='Groups'?'people-outline':'time-outline'} size={21} color={palette.green}/></View><Text style={[styles.body,styles.libraryEmptyText]}>{section==='Groups'?'Public community memberships are not connected yet.':'Only explicitly shared activity will appear here. Reading history remains private.'}</Text></View></View>}
+            ) : section === 'Groups' && owner ? <CommunityGroups account={profile.username} premium={membership?.premiumReader===true||membership?.premiumWriter===true}/> : <View style={styles.section}><View style={styles.libraryEmpty}><View style={styles.libraryIcon}><Ionicons name={section==='Groups'?'people-outline':'time-outline'} size={21} color={palette.green}/></View><Text style={[styles.body,styles.libraryEmptyText]}>{section==='Groups'?'Public community memberships are not connected yet.':'Only explicitly shared activity will appear here. Reading history remains private.'}</Text></View></View>}
           </View>
         </View>
       </ScrollView>
@@ -298,3 +299,34 @@ const useStyles = createThemedStyles(({ palette }) => ({
   libraryIcon: { width: 38, height: 38, borderRadius: 12, backgroundColor: palette.sage, alignItems: 'center', justifyContent: 'center' },
   libraryEmptyText: { flex: 1 },
 }));
+
+type LocalGroup={id:string;name:string;description:string;visibility:'Public'|'Private';rules:string;moderators:string[]};
+function CommunityGroups({account,premium}:{account:string;premium:boolean}){
+ const styles=useStyles();const {palette}=useAppTheme();
+ const key='@taleo/community-drafts/'+encodeURIComponent(account);
+ const [groups,setGroups]=useState<LocalGroup[]>([]);const [ready,setReady]=useState(false);
+ const [draft,setDraft]=useState<LocalGroup|null>(null);const [moderator,setModerator]=useState('');const [error,setError]=useState('');const [busy,setBusy]=useState(false);
+ useEffect(()=>{let active=true;setReady(false);setGroups([]);setDraft(null);if(account)AsyncStorage.getItem(key).then(raw=>{if(active){setGroups(raw?JSON.parse(raw):[]);setReady(true)}}).catch(()=>{if(active)setError('Could not load group drafts.')});return()=>{active=false}},[key,account]);
+ async function save(){if(!draft||busy||!ready)return;const name=draft.name.trim();if(!name){setError('Enter a group name.');return}const existing=groups.some(g=>g.id===draft.id);if(!existing&&groups.length>=(premium?10:1)){setError('Group limit reached.');return}setBusy(true);try{const next=[...groups.filter(g=>g.id!==draft.id),{...draft,name}];await AsyncStorage.setItem(key,JSON.stringify(next));setGroups(next);setDraft(null);setError('')}catch{setError('Could not save group draft.')}finally{setBusy(false)}}
+ const inputStyle={borderWidth:1,borderColor:palette.line,borderRadius:10,padding:12,color:palette.forest,backgroundColor:palette.panel};
+ return <View style={styles.section}>
+ <Text style={styles.count}>Your communities</Text><Text style={styles.body}>Create and configure local group drafts. Publishing and member management require the community service.</Text>
+ {!account?<Text style={styles.body}>Add a username before creating a group draft.</Text>:null}
+ <ProfileButton label="Create group" icon="add-circle-outline" primary onPress={ready&&!busy&&groups.length<(premium?10:1)?()=>{setError('');setModerator('');setDraft({id:Date.now().toString(),name:'',description:'',visibility:'Public',rules:'',moderators:[]})}:undefined}/>
+ <Text style={styles.body}>{groups.length} / {premium?10:1} group drafts</Text>
+ {groups.map(g=><View key={g.id} style={[styles.libraryEmpty,{flexWrap:'wrap'}]}><Ionicons name="people-outline" size={24} color={palette.green}/><View style={{flex:1}}><Text style={styles.count}>{g.name}</Text><Text style={styles.body}>{g.visibility} · Owner · Draft</Text><Text style={styles.body}>{g.description}</Text></View><ProfileButton label="Manage" icon="settings-outline" onPress={()=>{setDraft({...g});setModerator('');setError('')}}/></View>)}
+ {draft&&<View style={styles.section}><Text style={styles.count}>Group settings</Text>
+ <TextInput accessibilityLabel="Group name" placeholder="Group name" maxLength={80} value={draft.name} onChangeText={name=>setDraft({...draft,name})} style={inputStyle}/>
+ <TextInput accessibilityLabel="Description" placeholder="Description" multiline maxLength={500} value={draft.description} onChangeText={description=>setDraft({...draft,description})} style={inputStyle}/>
+ <View style={styles.buttonRow}>{(['Public','Private'] as const).map(visibility=><ProfileButton key={visibility} label={visibility} icon={visibility==='Public'?'globe-outline':'lock-closed-outline'} primary={draft.visibility===visibility} onPress={()=>setDraft({...draft,visibility})}/>)}</View>
+ <TextInput accessibilityLabel="Group rules" placeholder="Group rules" multiline maxLength={2000} value={draft.rules} onChangeText={rules=>setDraft({...draft,rules})} style={inputStyle}/>
+ <Text style={styles.count}>Planned moderators</Text><Text style={styles.body}>Usernames only; no permissions are granted until the community service verifies membership.</Text>
+ {draft.moderators.map(m=><ProfileButton key={m} label={'Remove @'+m} icon="close-circle-outline" onPress={()=>setDraft({...draft,moderators:draft.moderators.filter(v=>v!==m)})}/>)}
+ <TextInput accessibilityLabel="Moderator username" placeholder="Username" autoCapitalize="none" value={moderator} onChangeText={setModerator} style={inputStyle}/>
+ <ProfileButton label="Add planned moderator" icon="person-add-outline" onPress={()=>{const m=moderator.trim().replace(/^@/,'');if(m&&/^[a-zA-Z0-9_.-]{1,40}$/.test(m)){setDraft({...draft,moderators:[...new Set([...draft.moderators,m])]});setModerator('')}}}/>
+ <ProfileButton label={busy?'Saving…':'Save group draft'} icon="checkmark-outline" primary onPress={busy?undefined:()=>void save()}/><ProfileButton label="Cancel" icon="close-outline" onPress={busy?undefined:()=>setDraft(null)}/>
+ </View>}
+ {!!error&&<Text accessibilityRole="alert" style={styles.body}>{error}</Text>}
+ <Text style={styles.body}>Membership requests, public discovery, scheduled posts and analytics are not connected yet.</Text>
+ </View>
+}
