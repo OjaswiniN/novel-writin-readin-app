@@ -1,4 +1,4 @@
-import { javaMode, isServerBook } from '../../data/javaCloud';
+import { javaMode, isServerBook, javaRequest, type ChapterSummary } from '../../data/javaCloud';
 import { LiveReadingRoom } from './LiveReadingRoom';
 import { useState, useEffect } from 'react';
 import { useApp } from '../../app/AppProvider';
@@ -69,6 +69,15 @@ export function StoryDetails({ book, onClose }: { book: Book; onClose: () => voi
   const { palette } = useAppTheme();
   const { cloud } = useApp();
   const [reading, setReading] = useState(false);
+  const [liveChapters,setLiveChapters]=useState<ChapterSummary[]>([]);
+  useEffect(()=>{
+    if(!javaMode||!isServerBook(book.id)||!cloud.session)return;
+    let active=true;
+    javaRequest<ChapterSummary[]>('/reader/books/'+book.id+'/chapters',cloud.session.token)
+      .then(rows=>{if(active)setLiveChapters(rows)}).catch(()=>{});
+    return()=>{active=false};
+  },[book.id,cloud.session?.token]);
+  const displayChapters=javaMode&&isServerBook(book.id)?liveChapters:book.chapters??[];
   const [tab,setTab]=useState<'Overview'|'Chapters'|'Reviews'|'Discussion'>('Overview');
   const [rating,setRating]=useState(0);
   const [purchasePreview,setPurchasePreview]=useState(false);
@@ -119,7 +128,7 @@ export function StoryDetails({ book, onClose }: { book: Book; onClose: () => voi
               {book.title}
             </Text>
             <Text style={styles.mutedText}>by {book.author}</Text>
-            <View style={{flexDirection:'row',flexWrap:'wrap',gap:12}}><Text style={styles.mutedText}>{book.chapters?.length??0} chapters</Text>{!!book.language&&<Text style={styles.mutedText}>{book.language}</Text>}{book.premium&&<Text style={styles.storyGenre}>Premium</Text>}</View>
+            <View style={{flexDirection:'row',flexWrap:'wrap',gap:12}}><Text style={styles.mutedText}>{displayChapters.length} chapters</Text>{!!book.language&&<Text style={styles.mutedText}>{book.language}</Text>}{book.premium&&<Text style={styles.storyGenre}>Premium</Text>}</View>
             {tab==='Overview' && book.tags.length > 0 && (
               <View style={styles.tags}>
                 {Array.from(new Set(book.tags)).map((tag) => (
@@ -154,7 +163,7 @@ export function StoryDetails({ book, onClose }: { book: Book; onClose: () => voi
               {(['Overview','Chapters','Reviews','Discussion'] as const).map(t=><Pressable key={t} accessibilityRole="button" accessibilityState={{selected:tab===t}} onPress={()=>setTab(t)} style={{paddingHorizontal:10,paddingVertical:8,borderRadius:12,backgroundColor:tab===t?palette.greenFill:palette.sage}}><Text style={{color:tab===t?'#FFFFFF':palette.forest,fontSize:13}}>{t}</Text></Pressable>)}
             </View>
             {tab==='Overview'&&<><Text style={styles.sectionTitle}>About this story</Text>{description?<Text style={styles.description}>{description}</Text>:<Text style={styles.mutedText}>No synopsis available.</Text>}<Text style={styles.sectionTitle}>About the author</Text><Text style={styles.mutedText}>{book.author}</Text><Text style={styles.mutedText}>Author profile and follow controls are not connected here yet.</Text></>}
-            {tab==='Chapters'&&<View style={{gap:8}}>{book.chapters?.length?book.chapters.map((chapter,i)=><View key={i} style={{padding:12,borderRadius:12,backgroundColor:palette.sage,flexDirection:'row',gap:10,alignItems:'center'}}><Text style={styles.storyGenre}>{i+1}</Text><Text style={[styles.storyTitle,{flex:1}]}>{chapter.title||'Untitled chapter'}</Text></View>):<Text style={styles.mutedText}>No chapter list available.</Text>}<Text style={styles.mutedText}>Use Read now to open the reading room.</Text></View>}
+            {tab==='Chapters'&&<View style={{gap:8}}>{displayChapters.length?displayChapters.map((chapter,i)=><View key={i} style={{padding:12,borderRadius:12,backgroundColor:palette.sage,flexDirection:'row',gap:10,alignItems:'center'}}><Text style={styles.storyGenre}>{i+1}</Text><Text style={[styles.storyTitle,{flex:1}]}>{chapter.title||'Untitled chapter'}</Text></View>):<Text style={styles.mutedText}>No chapter list available.</Text>}<Text style={styles.mutedText}>Use Read now to open the reading room.</Text></View>}
             {tab==='Reviews'&&<View style={{gap:10}}><Text style={styles.sectionTitle}>Ratings & reviews</Text><Text style={styles.mutedText}>Public ratings are not connected. Your review draft is private to this session.</Text><View style={{flexDirection:'row',gap:10}}>{[1,2,3,4,5].map(n=><Pressable key={n} accessibilityRole="button" accessibilityLabel={n+' stars'} accessibilityState={{selected:rating===n}} onPress={()=>setRating(n)}><Ionicons name={rating>=n?'star':'star-outline'} size={28} color={palette.green}/></Pressable>)}</View><TextInput accessibilityLabel="Review draft" placeholder="Share your thoughts…" placeholderTextColor={palette.muted} value={review} onChangeText={setReview} multiline maxLength={1500} style={{color:palette.forest,backgroundColor:palette.sage,padding:12,borderRadius:12,minHeight:90,textAlignVertical:'top'}}/><Pressable accessibilityRole="checkbox" accessibilityState={{checked:spoiler}} onPress={()=>setSpoiler(v=>!v)}><Text style={styles.storyGenre}>{spoiler?'☑':'☐'} Contains spoilers</Text></Pressable><Button label="Save private review draft" disabled={!rating||!review.trim()} onPress={()=>{setReviewDraft({rating,body:review.trim(),spoiler});setShowSpoiler(false)}}/>{reviewDraft&&<View style={{padding:12,backgroundColor:palette.sage,borderRadius:12,gap:8}}><Text style={styles.storyGenre}>Your draft · {reviewDraft.rating}/5</Text>{reviewDraft.spoiler&&!showSpoiler?<Pressable onPress={()=>setShowSpoiler(true)}><Text style={styles.storyGenre}>Reveal spoiler</Text></Pressable>:<Text style={styles.description}>{reviewDraft.body}</Text>}<Pressable onPress={()=>setReviewDraft(null)}><Text style={{color:palette.danger}}>Discard draft</Text></Pressable></View>}</View>}
             {tab==='Discussion'&&<View style={{gap:8}}><Text style={styles.sectionTitle}>Story discussion</Text><Text style={styles.mutedText}>Public discussion is not connected yet. Chapter and paragraph comment previews are available in the reading room.</Text><Button secondary label="Open reading room" onPress={()=>setReading(true)} disabled={!book.chapters?.length&&!description}/></View>}
             <Pressable accessibilityRole="button" accessibilityState={{expanded:purchasePreview}} onPress={()=>setPurchasePreview(v=>!v)}><Text style={styles.storyGenre}>{purchasePreview?'Close purchase preview':'Purchase options preview'}</Text></Pressable>
