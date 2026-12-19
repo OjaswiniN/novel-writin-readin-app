@@ -1,6 +1,6 @@
 # Wrivo web and mobile
 
-The Expo app shares navigation, reader components, theme and catalog types across web, iOS and Android. Web switches to top tabs at 900 CSS pixels. Search lives in Explore at all widths. Horizontal shelves keep covers legible on phones.
+The Expo app shares navigation, reader components, theme and catalog types across web, iOS and Android. Reader and writer navigation stays at the bottom. Labels move beside icons at 700 CSS pixels. Search lives in Explore at all widths. Horizontal shelves keep covers legible on phones.
 
 [Desktop](desktop.jpg) · [Tablet](tablet.jpg) · [Phone](phone.jpg)
 
