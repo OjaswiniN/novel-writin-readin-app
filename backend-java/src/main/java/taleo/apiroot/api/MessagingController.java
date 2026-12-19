@@ -17,7 +17,8 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api/v1/chat/{role}")
 class MessagingController {
     private final JdbcTemplate jdbc;
-    MessagingController(JdbcTemplate jdbc) {this.jdbc=jdbc;}
+    private final PrivacyRules privacy;
+    MessagingController(JdbcTemplate jdbc,PrivacyRules privacy) {this.jdbc=jdbc;this.privacy=privacy;}
     record Recipient(@NotBlank @Pattern(regexp="reader|writer") String role,@NotBlank @Pattern(regexp="[a-zA-Z0-9_]{3,32}") String handle) {}
     record Text(@NotBlank @Size(max=4000) String body) {}
     record Decision(@NotNull Boolean accept) {}
@@ -40,6 +41,7 @@ class MessagingController {
         Target peer=one(jdbc.query("select account_id,role from role_profiles where role=? and handle=?",
             (rs,n)->new Target(rs.getObject(1,UUID.class),rs.getString(2)),input.role(),input.handle().toLowerCase(Locale.ROOT)));
         if(account.equals(peer.id())) throw error(HttpStatus.BAD_REQUEST,"Cannot message yourself");
+        privacy.contact(account,role,peer.id(),peer.role(),true);
         boolean sideA=account.toString().compareTo(peer.id().toString())<0;
         UUID a=sideA?account:peer.id(),b=sideA?peer.id():account;
         String roleA=sideA?role:peer.role(),roleB=sideA?peer.role():role;
@@ -70,6 +72,7 @@ class MessagingController {
         ThreadRow row=thread(id,account,role,true);
         if(!row.state().equals("pending") || row.requesterA()==sideA(row,account,role))
             throw error(HttpStatus.FORBIDDEN,"Only the invited profile can decide");
+        if(input.accept()) privacy.checkPair(account,sideA(row,account,role)?row.b():row.a());
         jdbc.update("update direct_threads set state=?,updated_at=now() where id=?",input.accept()?"accepted":"declined",id);
         return view(thread(id,account,role,false),account,role);
     }
@@ -80,7 +83,7 @@ class MessagingController {
     DirectMessage send(@AuthenticationPrincipal UUID account,@PathVariable String role,@PathVariable UUID id,@Valid @RequestBody Text input) {
         ThreadRow row=thread(id,account,role,true);
         requireAccepted(row);
-        boolean a=sideA(row,account,role);UUID message=UUID.randomUUID();
+        boolean a=sideA(row,account,role);privacy.checkPair(account,a?row.b():row.a());UUID message=UUID.randomUUID();
         jdbc.update("insert into direct_messages(id,thread_id,sender_a,body) values (?,?,?,?)",message,id,a,input.body().strip());
         jdbc.update("update direct_threads set updated_at=now() where id=?",id);
         notifyOne(a?row.b():row.a(),a?row.roleB():row.roleA(),"direct_message",message,id);
