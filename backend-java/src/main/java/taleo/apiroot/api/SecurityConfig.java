@@ -38,6 +38,7 @@ class SecurityConfig {
                 .requestMatchers("/actuator/health", "/error").permitAll()
                 .requestMatchers(org.springframework.http.HttpMethod.POST,
                     "/api/v1/auth/register", "/api/v1/auth/login", "/api/v1/auth/reactivate").permitAll()
+                .requestMatchers("/api/v1/admin/**").hasAnyRole("ADMIN","MODERATOR")
                 .anyRequest().authenticated())
             .addFilterBefore(new SessionFilter(jdbc), UsernamePasswordAuthenticationFilter.class)
             .build();
@@ -50,6 +51,8 @@ class SecurityConfig {
         } catch (NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
     }
 
+    record SessionPrincipal(UUID account,String staffRole) {}
+
     static final class SessionFilter extends OncePerRequestFilter {
         private final JdbcTemplate jdbc;
         SessionFilter(JdbcTemplate jdbc) { this.jdbc = jdbc; }
@@ -58,11 +61,14 @@ class SecurityConfig {
                 FilterChain chain) throws ServletException, IOException {
             String auth = req.getHeader("Authorization");
             if (auth != null && auth.matches("Bearer [A-Za-z0-9_-]{43}")) {
-                var ids = jdbc.query("select s.account_id from sessions s join accounts a on a.id=s.account_id where s.token_hash=? and s.expires_at > now() and a.status='active'",
-                    (rs,n) -> rs.getObject(1, UUID.class), hashToken(auth.substring(7)));
+                var ids = jdbc.query("select s.account_id,st.staff_role from sessions s join accounts a on a.id=s.account_id left join admin_staff st on st.account_id=a.id where s.token_hash=? and s.expires_at > now() and a.status='active'",
+                    (rs,n) -> new SessionPrincipal(rs.getObject(1, UUID.class),rs.getString(2)), hashToken(auth.substring(7)));
                 if (!ids.isEmpty()) {
                     var context = SecurityContextHolder.createEmptyContext();
-                    context.setAuthentication(new UsernamePasswordAuthenticationToken(ids.getFirst(), null, List.of()));
+                    var session=ids.getFirst();
+                    List<org.springframework.security.core.GrantedAuthority> authorities=session.staffRole()==null?List.of():
+                        List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_"+session.staffRole().toUpperCase(java.util.Locale.ROOT)));
+                    context.setAuthentication(new UsernamePasswordAuthenticationToken(session.account(), null, authorities));
                     SecurityContextHolder.setContext(context);
                 }
             }
