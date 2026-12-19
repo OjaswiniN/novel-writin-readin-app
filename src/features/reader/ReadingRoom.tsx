@@ -21,7 +21,7 @@ export function ReadingRoom({ book, close }: { book: Book; close: () => void }) 
   const [line,setLine]=useState(0);
   const [margin,setMargin]=useState(8);
   const papers:Record<string,{surface:string;ink:string;muted:string;accent:string;border:string}>={White:{surface:'#FFFFFF',ink:'#20202B',muted:'#625E68',accent:'#604080',border:'#DDD8E0'},Sepia:{surface:'#F4E9D5',ink:'#392C20',muted:'#75614C',accent:'#805735',border:'#D9C7AD'},Lavender:{surface:'#F1EAF7',ink:'#30213F',muted:'#665775',accent:'#704B92',border:'#D8CBE6'},Midnight:{surface:'#181923',ink:'#E8E4EF',muted:'#B9B3C8',accent:'#C9A8F2',border:'#393748'}};
-  const c={...base,...papers[paper]};
+  const c={...base,...(papers[paper]??papers.White)};
   function ReaderButton({label,onPress,disabled=false,secondary=false}:{label:string;onPress:()=>void;disabled?:boolean;secondary?:boolean}){
     return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={{minHeight:44,justifyContent:'center',paddingHorizontal:12,borderRadius:10,backgroundColor:secondary?'transparent':c.accent,opacity:disabled?0.35:1}}><Text style={{color:secondary?c.ink:paper==='Midnight'?'#181923':'#FFFFFF',fontSize:13,fontWeight:'600'}}>{label}</Text></Pressable>
   }
@@ -50,6 +50,29 @@ export function ReadingRoom({ book, close }: { book: Book; close: () => void }) 
   const [size, setSize] = useState(19);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [selection,setSelection]=useState<{index:number;text:string}|null>(null);
+  const [note,setNote]=useState('');
+  const [annotationStatus,setAnnotationStatus]=useState('');
+  const [annotationBusy,setAnnotationBusy]=useState(false);
+  const [highlights,setHighlights]=useState<Record<string,string>>({});
+  const highlightKey='@taleo/paragraph-colors/'+(cloud.session?.id??'local')+'/'+book.id;
+  useEffect(()=>{let active=true;setHighlights({});AsyncStorage.getItem(highlightKey).then(raw=>{if(active&&raw)setHighlights(JSON.parse(raw))}).catch(()=>{});return()=>{active=false}},[highlightKey]);
+  useEffect(()=>{setSelection(null);setNote('');setAnnotationStatus('')},[position]);
+  async function saveAnnotation(kind:'Highlights'|'Vocabulary'|'Quotes'|'Notes',color?:string){
+    if(!selection||annotationBusy)return;
+    if(!cloud.session){setAnnotationStatus('Sign in to save to your private library.');return}
+    setAnnotationBusy(true);
+    try{
+      const keys={Highlights:'@taleo/highlights',Vocabulary:'@wrivo/vocabulary',Quotes:'@wrivo/quotes',Notes:'@taleo/highlights'};
+      const key=keys[kind]+'-'+cloud.session.id;
+      const raw=await AsyncStorage.getItem(key);
+      const old=JSON.parse(raw??'[]');
+      const entry=(kind==='Notes'?'Note: '+note.trim()+' — ':kind==='Vocabulary'?note.trim()+' — ':'')+selection.text+' — '+book.title+' / '+pages[position].title;
+      await AsyncStorage.setItem(key,JSON.stringify([...new Set([...(Array.isArray(old)?old:[]),entry])]));
+      if(color){const next={...highlights,[position+':'+selection.index]:color};await AsyncStorage.setItem(highlightKey,JSON.stringify(next));setHighlights(next)}
+      setAnnotationStatus('Saved privately to '+(kind==='Notes'?'Highlights':kind)+'.');
+    }catch{setAnnotationStatus('Could not save. Please retry.')}finally{setAnnotationBusy(false)}
+  }
   const page = pages[position] ?? pages[0]!;
   const track = cloud.session && /^(sample|public|story)-/.test(book.id);
   async function go(next: number, exit = false, finish = false) {
@@ -93,6 +116,14 @@ export function ReadingRoom({ book, close }: { book: Book; close: () => void }) 
             {([{label:'Paper',values:['Original','White','Sepia','Lavender','Midnight'],selected:paper,change:setPaper},{label:'Font',values:['Original','Serif','Sans','Mono'],selected:font,change:setFont},{label:'Line spacing',values:['Original','Compact','Comfortable','Wide'],selected:line===0?'Original':line===1.4?'Compact':line===1.8?'Comfortable':'Wide',change:(v:string)=>setLine(v==='Original'?0:v==='Compact'?1.4:v==='Comfortable'?1.8:2.2)},{label:'Margins',values:['Narrow','Medium','Wide'],selected:margin===8?'Narrow':margin===24?'Medium':'Wide',change:(v:string)=>setMargin(v==='Narrow'?8:v==='Medium'?24:40)}]).map(group=><View key={group.label} style={{gap:6}}><Text style={{color:c.ink,fontWeight:'600'}}>{group.label}</Text><View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>{group.values.map(v=><Pressable key={v} accessibilityRole="button" accessibilityState={{selected:group.selected===v}} onPress={()=>group.change(v)} style={{padding:9,borderRadius:18,borderWidth:1,borderColor:group.selected===v?c.accent:c.border}}><Text style={{color:c.ink}}>{v}</Text></Pressable>)}</View></View>)}
           </View>}
           {contents&&<ScrollView style={{maxHeight:180}}>{pages.map((p,i)=>p.start===0?<Pressable key={i} disabled={busy} onPress={()=>{setContents(false);void go(i)}} style={{padding:12,borderBottomWidth:1,borderColor:c.border}}><Text style={{color:c.ink}}>{p.title}</Text></Pressable>:null)}</ScrollView>}
+          {selection&&!focus&&<View style={{borderWidth:1,borderColor:c.border,borderRadius:12,padding:12,gap:8}}>
+            <View style={[row,{justifyContent:'space-between'}]}><Text style={{color:c.ink,fontWeight:'600'}}>Paragraph tools</Text><ReaderButton secondary label="Close" onPress={()=>setSelection(null)}/></View>
+            <Text numberOfLines={2} style={{color:c.muted}}>{selection.text}</Text>
+            <View style={{flexDirection:'row',gap:12}}>{['#F6E3A0','#E9B8CD','#C8DDB6','#C9B8E8','#B8DCE8'].map(color=><Pressable key={color} accessibilityLabel={'Highlight '+color} disabled={annotationBusy} onPress={()=>void saveAnnotation('Highlights',color)} style={{width:30,height:30,borderRadius:15,backgroundColor:color,borderWidth:1,borderColor:c.border}}/>)}</View>
+            <TextInput value={note} onChangeText={setNote} placeholder="Private note or vocabulary word" placeholderTextColor={c.muted} style={{color:c.ink,borderColor:c.border,borderWidth:1,borderRadius:8,padding:8}}/>
+            <View style={{flexDirection:'row',flexWrap:'wrap'}}><ReaderButton secondary disabled={annotationBusy} label="Save quote" onPress={()=>void saveAnnotation('Quotes')}/><ReaderButton secondary disabled={annotationBusy||!note.trim()} label="Save note" onPress={()=>void saveAnnotation('Notes')}/><ReaderButton secondary disabled={annotationBusy||!note.trim()} label="Save vocabulary" onPress={()=>void saveAnnotation('Vocabulary')}/></View>
+            {!!annotationStatus&&<Text style={{color:c.muted}}>{annotationStatus}</Text>}
+          </View>}
           <ScrollView
             key={position}
             contentContainerStyle={{ paddingHorizontal: margin, gap: 24, paddingVertical: 36 }}
@@ -105,7 +136,9 @@ export function ReadingRoom({ book, close }: { book: Book; close: () => void }) 
                 <Text
                   key={i}
                   selectable
+                  onLongPress={()=>{if(!focus){setSelection({index:i,text:runs.map(r=>r.text).join('')});setNote('');setAnnotationStatus('')}}}
                   style={{
+                    backgroundColor:highlights[position+':'+i]??'transparent',
                     fontFamily:
                       font==='Serif'?'serif':font==='Sans'?'Manrope_400Regular':font==='Mono'?'monospace':page.chapter.font === 'Manrope'
                         ? 'Manrope_400Regular'
@@ -116,7 +149,7 @@ export function ReadingRoom({ book, close }: { book: Book; close: () => void }) 
                             : 'PlayfairDisplay_500Medium',
                     fontSize: style.header ? size * 1.4 : size,
                     lineHeight: size * (line || page.chapter.spacing || 1.8),
-                    color: c.ink,
+                    color: highlights[position+':'+i]?'#30213F':c.ink,
                     textAlign:
                       style.align === 'center' ? 'center' : style.align === 'right' ? 'right' : 'left',
                     fontWeight: style.header ? 'bold' : 'normal',
