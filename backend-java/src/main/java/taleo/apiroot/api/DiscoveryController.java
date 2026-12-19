@@ -1,0 +1,205 @@
+package taleo.apiroot.api;
+
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.*;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+
+@RestController
+@RequestMapping("/api/v1")
+class DiscoveryController {
+    private final JdbcTemplate jdbc;
+    DiscoveryController(JdbcTemplate jdbc){this.jdbc=jdbc;}
+    record BookResult(UUID id,String title,String description,String language,String authorHandle,String authorName,
+        OffsetDateTime publishedAt,int score,List<String> tags) {}
+    record AuthorResult(String handle,String displayName,String bio) {}
+    record Tags(@NotNull @Size(max=10) List<@NotBlank @Size(max=40) String> tags) {}
+    record Preferences(@NotNull @Size(max=10) List<@NotBlank @Size(max=35) @Pattern(regexp="[a-zA-Z]{2,8}(-[a-zA-Z0-9]{1,8})*") String> languages,
+        @NotNull @Size(max=20) List<@NotBlank @Size(max=40) String> tags,@NotNull Boolean useFollowing,
+        @NotNull Boolean hideStarted,@NotNull Boolean languageOnly,@NotBlank @Size(max=80) String timezone) {}
+    record Streak(int currentDays,int longestDays,long totalDays,String timezone) {}
+    record BookAnalytics(UUID bookId,LocalDate from,LocalDate to,Long uniqueReaders,Long readerDays,long votes,long comments,
+        boolean lowSampleSuppressed) {}
+
+    @PutMapping("/writer/books/{id}/tags")
+    @Transactional
+    Tags setTags(@AuthenticationPrincipal UUID account,@PathVariable UUID id,@Valid @RequestBody Tags input) {
+        var status=jdbc.query("select status from books where id=? and author_id=? for update",(rs,n)->rs.getString(1),id,account);
+        if(status.isEmpty())throw error(HttpStatus.NOT_FOUND,"Book not found");
+        if(status.getFirst().equals("published"))throw error(HttpStatus.CONFLICT,"Unpublish before editing tags");
+        var tags=normalized(input.tags());
+        jdbc.update("delete from book_tags where book_id=?",id);
+        for(String tag:tags)jdbc.update("insert into book_tags(book_id,tag) values (?,?)",id,tag);
+        return new Tags(tags);
+    }
+    @GetMapping("/writer/books/{id}/tags")
+    Tags writerTags(@AuthenticationPrincipal UUID account,@PathVariable UUID id) {
+        ownedBook(account,id);
+        return new Tags(jdbc.queryForList("select tag from book_tags where book_id=? order by tag",String.class,id));
+    }
+
+    @GetMapping("/reader/search/books")
+    List<BookResult> search(@AuthenticationPrincipal UUID account,@RequestParam @NotBlank @Size(max=150) String q,
+        @RequestParam(required=false) @Size(max=40) String tag,
+        @RequestParam(required=false) Integer afterScore,@RequestParam(required=false) UUID afterId,
+        @RequestParam(defaultValue="30") @Min(1) @Max(100) int limit) {
+        cursor(afterScore,afterId);
+        String sql="""
+            with candidate as (
+                select b.id,b.title,b.description,b.language,p.handle,p.display_name,b.published_at,
+                round(ts_rank(b.search_document,websearch_to_tsquery('simple',?))*1000000)::int as score,
+                array(select t.tag from book_tags t where t.book_id=b.id order by t.tag) as tags
+                from books b join role_profiles p on p.account_id=b.author_id and p.role='writer'
+                where b.status='published' and b.search_document @@ websearch_to_tsquery('simple',?)
+                and not exists(select 1 from account_blocks ab where (ab.blocker=? and ab.blocked=b.author_id) or (ab.blocked=? and ab.blocker=b.author_id))
+            """;
+        var args=new java.util.ArrayList<Object>(List.of(q,q,account,account));
+        if(tag!=null&&!tag.isBlank()){sql+=" and exists(select 1 from book_tags t where t.book_id=b.id and t.tag=?)";args.add(tag.strip().toLowerCase(Locale.ROOT));}
+        sql+=") select * from candidate where true";
+        if(afterScore!=null){sql+=" and (score,id)<(?,?)";args.add(afterScore);args.add(afterId);}
+        args.add(limit);
+        return jdbc.query(sql+" order by score desc,id desc limit ?",DiscoveryController::mapBook,args.toArray());
+    }
+
+    @GetMapping("/reader/search/authors")
+    List<AuthorResult> authors(@AuthenticationPrincipal UUID account,@RequestParam @NotBlank @Size(max=100) String q,
+        @RequestParam(required=false) @Size(max=32) String afterHandle,@RequestParam(defaultValue="30") @Min(1) @Max(100) int limit) {
+        String escaped=q.strip().toLowerCase(Locale.ROOT).replace("!","!!").replace("%","!%").replace("_","!_")+"%";
+        String sql="""
+            select p.handle,p.display_name,p.bio from role_profiles p join accounts a on a.id=p.account_id
+            where p.role='writer' and a.status='active'
+            and (p.handle like ? escape '!' or to_tsvector('simple',p.display_name) @@ websearch_to_tsquery('simple',?))
+            and not exists(select 1 from account_blocks ab where (ab.blocker=? and ab.blocked=p.account_id) or (ab.blocked=? and ab.blocker=p.account_id))
+            """;
+        org.springframework.jdbc.core.RowMapper<AuthorResult> mapper=(rs,n)->new AuthorResult(rs.getString(1),rs.getString(2),rs.getString(3));
+        return afterHandle==null?jdbc.query(sql+" order by p.handle limit ?",mapper,escaped,q,account,account,limit):
+            jdbc.query(sql+" and p.handle>? order by p.handle limit ?",mapper,escaped,q,account,account,afterHandle,limit);
+    }
+
+    @GetMapping("/reader/discovery/preferences")
+    Preferences preferences(@AuthenticationPrincipal UUID account) {
+        var rows=jdbc.query("select languages,tags,use_following,hide_started,language_only,timezone from reader_discovery_preferences where account_id=?",
+            (rs,n)->new Preferences(strings(rs.getArray(1)),strings(rs.getArray(2)),rs.getBoolean(3),rs.getBoolean(4),rs.getBoolean(5),rs.getString(6)),account);
+        return rows.isEmpty()?new Preferences(List.of(),List.of(),true,false,false,"UTC"):rows.getFirst();
+    }
+
+    @PutMapping("/reader/discovery/preferences")
+    Preferences setPreferences(@AuthenticationPrincipal UUID account,@Valid @RequestBody Preferences input) {
+        try{ZoneId.of(input.timezone());}catch(java.time.DateTimeException e){throw error(HttpStatus.BAD_REQUEST,"Invalid timezone");}
+        if(!Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from pg_timezone_names where name=?)",Boolean.class,input.timezone())))
+            throw error(HttpStatus.BAD_REQUEST,"Unsupported timezone");
+        var languages=normalized(input.languages());var tags=normalized(input.tags());
+        if(input.languageOnly()&&languages.isEmpty())throw error(HttpStatus.BAD_REQUEST,"Select at least one language");
+        jdbc.update(con->{
+            var ps=con.prepareStatement("""
+                insert into reader_discovery_preferences(account_id,languages,tags,use_following,hide_started,language_only,timezone)
+                values (?,?,?,?,?,?,?) on conflict(account_id) do update set languages=excluded.languages,tags=excluded.tags,
+                use_following=excluded.use_following,hide_started=excluded.hide_started,language_only=excluded.language_only,timezone=excluded.timezone
+                """);
+            ps.setObject(1,account);ps.setArray(2,con.createArrayOf("varchar",languages.toArray(String[]::new)));
+            ps.setArray(3,con.createArrayOf("varchar",tags.toArray(String[]::new)));ps.setBoolean(4,input.useFollowing());
+            ps.setBoolean(5,input.hideStarted());ps.setBoolean(6,input.languageOnly());ps.setString(7,input.timezone());return ps;
+        });
+        return preferences(account);
+    }
+
+    @GetMapping("/reader/recommendations")
+    List<BookResult> recommendations(@AuthenticationPrincipal UUID account,
+        @RequestParam(required=false) Integer afterScore,@RequestParam(required=false) UUID afterId,
+        @RequestParam(defaultValue="30") @Min(1) @Max(100) int limit) {
+        cursor(afterScore,afterId);
+        String sql="""
+            with prefs as (
+                select coalesce(p.languages,'{}'::varchar[]) as languages,coalesce(p.tags,'{}'::varchar[]) as tags,
+                coalesce(p.use_following,true) as use_following,coalesce(p.hide_started,false) as hide_started,
+                coalesce(p.language_only,false) as language_only
+                from (select cast(? as uuid) as id) a left join reader_discovery_preferences p on p.account_id=a.id
+            ), candidate as (
+                select b.id,b.title,b.description,b.language,wp.handle,wp.display_name,b.published_at,
+                (3*(select count(*) from book_tags t where t.book_id=b.id and t.tag=any(p.tags))
+                  +case when lower(b.language)=any(p.languages) then 2 else 0 end
+                  +case when p.use_following and exists(select 1 from profile_follows f where f.follower_account=?
+                    and f.follower_role='reader' and f.target_account=b.author_id and f.target_role='writer') then 4 else 0 end)::int as score,
+                array(select t.tag from book_tags t where t.book_id=b.id order by t.tag) as tags
+                from books b join role_profiles wp on wp.account_id=b.author_id and wp.role='writer' cross join prefs p
+                where b.status='published' and b.author_id<>?
+                and (not p.language_only or lower(b.language)=any(p.languages))
+                and (not p.hide_started or not exists(select 1 from reading_progress r where r.account_id=? and r.book_id=b.id))
+                and not exists(select 1 from account_blocks ab where (ab.blocker=? and ab.blocked=b.author_id) or (ab.blocked=? and ab.blocker=b.author_id))
+            ) select * from candidate where true
+            """;
+        var args=new java.util.ArrayList<Object>(List.of(account,account,account,account,account,account));
+        if(afterScore!=null){sql+=" and (score,id)<(?,?)";args.add(afterScore);args.add(afterId);}
+        args.add(limit);
+        return jdbc.query(sql+" order by score desc,id desc limit ?",DiscoveryController::mapBook,args.toArray());
+    }
+
+    @GetMapping("/reader/streak")
+    Streak streak(@AuthenticationPrincipal UUID account) {
+        String zone=preferences(account).timezone();
+        LocalDate today=LocalDate.now(ZoneId.of(zone));
+        // Consecutive-day islands are derived in SQL; no unbounded day list is loaded into JVM memory.
+        return jdbc.queryForObject("""
+            with numbered as (
+                select day,day-(row_number() over(order by day))::int as island from reading_days where account_id=? and day<=?
+            ), runs as (
+                select max(day) as last_day,count(*)::int as len from numbered group by island
+            )
+            select coalesce(max(len) filter(where last_day>=?),0),coalesce(max(len),0),coalesce(sum(len),0) from runs
+            """,(rs,n)->new Streak(rs.getInt(1),rs.getInt(2),rs.getLong(3),zone),account,today,today.minusDays(1));
+    }
+
+    @GetMapping("/reader/streak/calendar")
+    List<LocalDate> calendar(@AuthenticationPrincipal UUID account,@RequestParam LocalDate from,@RequestParam LocalDate to) {
+        range(from,to);
+        return jdbc.query("select day from reading_days where account_id=? and day between ? and ? order by day",
+            (rs,n)->rs.getObject(1,LocalDate.class),account,from,to);
+    }
+    @DeleteMapping("/reader/streak")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void clearStreak(@AuthenticationPrincipal UUID account){jdbc.update("delete from reading_days where account_id=?",account);}
+
+    @GetMapping("/writer/books/{id}/analytics")
+    BookAnalytics analytics(@AuthenticationPrincipal UUID account,@PathVariable UUID id,@RequestParam LocalDate from,@RequestParam LocalDate to) {
+        ownedBook(account,id);range(from,to);
+        return jdbc.queryForObject("""
+            select count(distinct account_id),count(*),
+            (select count(*) from chapter_votes v join chapters c on c.id=v.chapter_id where c.book_id=? and v.created_at>=? and v.created_at<?),
+            (select count(*) from chapter_comments c where c.book_id=? and c.deleted_at is null and c.created_at>=? and c.created_at<?)
+            from book_reader_days where book_id=? and day between ? and ?
+            """,(rs,n)->{
+                long readers=rs.getLong(1);boolean suppressed=readers<5;
+                return new BookAnalytics(id,from,to,suppressed?null:readers,suppressed?null:rs.getLong(2),rs.getLong(3),rs.getLong(4),suppressed);
+            },id,from.atStartOfDay().atOffset(java.time.ZoneOffset.UTC),to.plusDays(1).atStartOfDay().atOffset(java.time.ZoneOffset.UTC),
+              id,from.atStartOfDay().atOffset(java.time.ZoneOffset.UTC),to.plusDays(1).atStartOfDay().atOffset(java.time.ZoneOffset.UTC),
+              id,from,to);
+    }
+
+    private void ownedBook(UUID account,UUID book) {
+        if(!Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from books where id=? and author_id=?)",Boolean.class,book,account)))
+            throw error(HttpStatus.NOT_FOUND,"Book not found");
+    }
+    private static void range(LocalDate from,LocalDate to){
+        if(to.isBefore(from)||java.time.temporal.ChronoUnit.DAYS.between(from,to)>365)throw error(HttpStatus.BAD_REQUEST,"Invalid date range (maximum 366 days)");
+    }
+    private static void cursor(Integer score,UUID id){if((score==null)!=(id==null))throw error(HttpStatus.BAD_REQUEST,"Provide both cursor fields");}
+    private static List<String> normalized(List<String> values){return values.stream().map(s->s.strip().toLowerCase(Locale.ROOT)).distinct().sorted().toList();}
+    private static List<String> strings(java.sql.Array array)throws java.sql.SQLException{
+        return java.util.Arrays.asList((String[])array.getArray());
+    }
+    private static BookResult mapBook(java.sql.ResultSet rs,int n)throws java.sql.SQLException {
+        return new BookResult(rs.getObject(1,UUID.class),rs.getString(2),rs.getString(3),rs.getString(4),rs.getString(5),
+            rs.getString(6),rs.getObject(7,OffsetDateTime.class),rs.getInt(8),strings(rs.getArray(9)));
+    }
+    private static ResponseStatusException error(HttpStatus status,String reason){return new ResponseStatusException(status,reason);}
+}
