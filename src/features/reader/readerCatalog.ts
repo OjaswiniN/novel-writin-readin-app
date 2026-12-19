@@ -16,9 +16,9 @@ export function getPublishedBooks(books: Book[]) {
   return books.filter((book) => !isDraftBook(book));
 }
 
-export function discoveryBooks(books: Book[]) {
+export function discoveryBooks(books: Book[], allowSamples=true) {
   const published = getPublishedBooks(books);
-  return published.length ? published : samples;
+  return published.length || !allowSamples ? published : samples;
 }
 
 export function searchStories(published: Book[], query: string) {
