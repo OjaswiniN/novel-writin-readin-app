@@ -1,0 +1,25 @@
+# Discovery, streak and analytics APIs
+
+All endpoints require shared-account bearer authentication. Base /api/v1.
+
+| Method | Path | Parameters / body |
+|---|---|---|
+| GET / PUT | /writer/books/{id}/tags | PUT tags (max 10); book must be draft |
+| GET | /reader/search/books | q, optional tag, afterScore + afterId, limit |
+| GET | /reader/search/authors | q, afterHandle, limit |
+| GET / PUT | /reader/discovery/preferences | languages, tags, useFollowing, hideStarted, languageOnly, timezone |
+| GET | /reader/recommendations | afterScore + afterId, limit |
+| GET | /reader/streak | currentDays, longestDays, totalDays, timezone |
+| GET | /reader/streak/calendar | from,to ISO dates |
+| DELETE | /reader/streak | clear personal streak |
+| GET | /writer/books/{id}/analytics | from,to ISO dates |
+
+Search uses PostgreSQL simple text search with GIN index and weighted title/description, and author handle prefix/display name matching. Only published books and active writer profiles appear in their respective search results; blocked accounts are excluded. No claim about multilingual linguistic accuracy, typo tolerance or external search infrastructure.
+
+Recommendation score: 3 per matching tag, 2 for preferred language, 4 for followed author if enabled. Optional filters for language-only and hide-started. The reader's own books and blocked authors are excluded. Equal scores sort by UUID; preferences and changing data can alter pagination results. Reading history is only used for the explicitly chosen hide-started filter, not publicized. This is deterministic preference-based discovery, not AI emotional/style matching.
+
+A positive recorded reading position creates a private activity day in the reader's selected timezone. Calendar uses inclusive date bounds, max 366 days. Streak counts consecutive days including yesterday if the user hasn't read today. Changing timezone affects future days, not historical dates. Clear streak separately from history. A read day is a progress event, not proof of reading time or book completion.
+
+Writer analytics are own-book only. Date ranges are UTC, inclusive, max 366 days. Unique readers and reader-days are suppressed below five unique readers, and the author's own progress is excluded. Votes and non-deleted comments are totals in the requested period. Deleting reader progress removes corresponding per-book activity days. Counts may change as readers delete activity. Small-sample suppression is a basic safeguard, not a guarantee against statistical inference. No individual reader identity is returned.
+
+No load benchmark, semantic recommendation, genre taxonomy, fuzzy search, translation, charts UI or real-time analytics pipeline yet.
