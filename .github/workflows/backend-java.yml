@@ -1,7 +1,7 @@
 name: Java backend
 on:
   push:
-    branches: [feature/backend-java]
+    branches: [feature/backend-java, feature/java-integration]
   workflow_dispatch:
 permissions:
   contents: read
