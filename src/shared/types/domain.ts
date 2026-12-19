@@ -1,7 +1,10 @@
 export type AppMode = 'READER' | 'WRITER';
 
 export type Mark = { start: number; end: number; attributes: Record<string, unknown> };
+export type ServerProgress = {bookId:string;chapterId:string;chapterRevision:number;position:number;version:number;updatedAt:string};
 export type Chapter = {
+  id?: string;
+  revision?: number;
   title: string;
   body: string;
   font?: 'Serif' | 'Playfair' | 'Manrope' | 'Mono';
@@ -10,6 +13,7 @@ export type Chapter = {
   marks?: Mark[];
 };
 export type Book = {
+  serverProgress?: ServerProgress;
   planning?: Record<string, string>;
   deviceOwner?: string;
   chapters?: Chapter[];
