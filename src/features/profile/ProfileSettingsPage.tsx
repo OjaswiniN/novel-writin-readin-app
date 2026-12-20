@@ -3,6 +3,7 @@ import { useState, type PropsWithChildren } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useApp } from '../../app/AppProvider';
+import {javaMode} from '../../data/javaCloud';
 import { spacing, typography } from '../../shared/design/theme';
 import type { AppMode, Book } from '../../shared/types/domain';
 import { StoryRow } from '../reader/ReaderStoryPreview';
@@ -85,8 +86,8 @@ export function ProfileSettingsPage({
               </SettingsGroup>
 
               <SettingsGroup title="Privacy">
-                <SettingRow label="Public library" icon="library-outline" onPress={onManageLibrary} />
-                <SettingRow label="Muted and blocked readers" icon="shield-outline" onPress={onManageRestrictions} />
+                {activeMode==='READER'&&<SettingRow label="Public library" icon="library-outline" onPress={onManageLibrary} />}
+                {javaMode?<SettingRow label="Social permissions & blocked accounts" icon="shield-outline" onPress={()=>onOpenPage('social')}/>:<SettingRow label="Muted and blocked readers" icon="shield-outline" onPress={onManageRestrictions} />}
               </SettingsGroup>
 
               <SettingsGroup title="Workspace">
