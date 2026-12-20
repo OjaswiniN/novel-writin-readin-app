@@ -23,7 +23,7 @@ class SafetyController {
     record Blocked(String role,String handle,String displayName,OffsetDateTime createdAt) {}
     record ReportInput(@NotBlank @Pattern(regexp="harassment|spam|hate|sexual_content|copyright|other") String reason,
                        @NotNull @Size(max=2000) String details) {}
-    record Report(UUID id,String targetType,String reason,String status,OffsetDateTime createdAt) {}
+    record Report(UUID id,String targetType,String reason,String status,OffsetDateTime createdAt,String details) {}
 
     @GetMapping("/permissions")
     Permissions permissions(@AuthenticationPrincipal UUID account,@PathVariable String role) {
@@ -77,6 +77,7 @@ class SafetyController {
     }
 
     @PostMapping("/reports/profile/{targetRole}/{handle}")
+    @Transactional
     @ResponseStatus(HttpStatus.CREATED)
     Report reportProfile(@AuthenticationPrincipal UUID account,@PathVariable String role,@PathVariable String targetRole,
         @PathVariable String handle,@Valid @RequestBody ReportInput input) {
@@ -120,19 +121,34 @@ class SafetyController {
     @GetMapping("/reports")
     List<Report> reports(@AuthenticationPrincipal UUID account,@PathVariable String role,
         @RequestParam(required=false) OffsetDateTime before,@RequestParam(required=false) UUID beforeId,
-        @RequestParam(defaultValue="30") @Min(1) @Max(100) int limit) {
+        @RequestParam(required=false) String status,@RequestParam(defaultValue="30") @Min(1) @Max(100) int limit) {
         profile(account,role);
         if((before==null)!=(beforeId==null))throw error(HttpStatus.BAD_REQUEST,"Provide both cursor fields");
-        String sql="select id,target_type,reason,status,created_at from safety_reports where reporter=? and reporter_role=?";
-        return before==null?jdbc.query(sql+" order by created_at desc,id desc limit ?",SafetyController::mapReport,account,role,limit):
-            jdbc.query(sql+" and (created_at,id)<(?,?) order by created_at desc,id desc limit ?",SafetyController::mapReport,account,role,before,beforeId,limit);
+        if(status!=null&&!List.of("submitted","reviewing","resolved","dismissed").contains(status))throw error(HttpStatus.BAD_REQUEST,"Invalid status");
+        String sql="select id,target_type,reason,status,created_at,details from safety_reports where reporter=? and reporter_role=?";
+        var args=new java.util.ArrayList<Object>();
+        args.add(account);args.add(role);
+        if(status!=null){sql+=" and status=?";args.add(status);}
+        if(before!=null){sql+=" and (created_at,id)<(?,?)";args.add(before);args.add(beforeId);}
+        args.add(limit);
+        return jdbc.query(sql+" order by created_at desc,id desc limit ?",SafetyController::mapReport,args.toArray());
     }
 
     private Report report(UUID account,String role,String type,UUID target,String targetRole,ReportInput input) {
+        var active=jdbc.query("select status from accounts where id=? for update",(rs,n)->rs.getString(1),account);
+        if(active.isEmpty()||!active.getFirst().equals("active"))throw error(HttpStatus.FORBIDDEN,"Account unavailable");
+        var existing=jdbc.query("""
+            select id,target_type,reason,status,created_at,details from safety_reports
+            where reporter=? and reporter_role=? and target_type=? and target_id=? and target_role is not distinct from cast(? as text)
+            and reason=? and status in ('submitted','reviewing') order by created_at desc limit 1
+            """,SafetyController::mapReport,account,role,type,target,targetRole,input.reason());
+        if(!existing.isEmpty())return existing.getFirst();
+        Long count=jdbc.queryForObject("select count(*) from safety_reports where reporter=? and created_at>now()-interval '24 hours'",Long.class,account);
+        if(count!=null&&count>=30)throw error(HttpStatus.TOO_MANY_REQUESTS,"Daily report limit reached");
         UUID id=UUID.randomUUID();
         return jdbc.queryForObject("""
             insert into safety_reports(id,reporter,reporter_role,target_type,target_id,target_role,reason,details)
-            values (?,?,?,?,?,?,?,?) returning id,target_type,reason,status,created_at
+            values (?,?,?,?,?,?,?,?) returning id,target_type,reason,status,created_at,details
             """,SafetyController::mapReport,id,account,role,type,target,targetRole,input.reason(),input.details());
     }
     private boolean exists(String sql,Object...args){return Boolean.TRUE.equals(jdbc.queryForObject(sql,Boolean.class,args));}
@@ -147,7 +163,7 @@ class SafetyController {
         return rows.getFirst();
     }
     private static Report mapReport(java.sql.ResultSet rs,int n)throws java.sql.SQLException {
-        return new Report(rs.getObject(1,UUID.class),rs.getString(2),rs.getString(3),rs.getString(4),rs.getObject(5,OffsetDateTime.class));
+        return new Report(rs.getObject(1,UUID.class),rs.getString(2),rs.getString(3),rs.getString(4),rs.getObject(5,OffsetDateTime.class),rs.getString(6));
     }
     private static void validateRole(String role){if(!role.equals("reader")&&!role.equals("writer"))throw error(HttpStatus.BAD_REQUEST,"Invalid profile role");}
     private static ResponseStatusException error(HttpStatus status,String reason){return new ResponseStatusException(status,reason);}

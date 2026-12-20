@@ -4,6 +4,7 @@ import { Pressable, Switch, Text, View } from 'react-native';
 import { useApp } from '../../app/AppProvider';
 import {javaMode} from '../../data/javaCloud';
 import {LiveNotificationPreferences,LiveSocialPermissions} from './LiveAccountPanels';
+import {ReportsSafetyCentre,ModerationConsole} from './ReportSafety';
 import {LiveAccountManagement} from './LiveAccountManagement';
 import type { ReaderSettings } from '../../data/readerSettings';
 import { createThemedStyles, useAppTheme } from '../../shared/design/AppTheme';
@@ -14,6 +15,8 @@ export const accountPageTitles = {
   security: 'Password & security',
   account: 'Account management',
   feedback: 'Send feedback',
+  reports: 'Reports & safety',
+  moderation: 'Moderation console',
   notifications: 'Notifications',
   social: 'Social permissions',
   content: 'Language & content preferences',
@@ -106,6 +109,8 @@ export function ProfileAccountSettings({ view }: { view: AccountSettingsView }) 
         </>
       )}
 
+      {javaMode&&view==='reports'&&<ReportsSafetyCentre/>}
+      {javaMode&&view==='moderation'&&<ModerationConsole/>}
       {javaMode&&(view==='security'||view==='account'||view==='feedback')&&<LiveAccountManagement key={view} section={view}/>}
       {((view === 'security'&&!javaMode)|| view === 'terms') && (
         <SettingsCard><Text style={[styles.detail, styles.cardText]}>Not available</Text></SettingsCard>

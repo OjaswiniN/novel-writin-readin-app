@@ -38,6 +38,14 @@ call("/writer/books/"+book+"/publish",token,"POST")
 root="/social/reader/books/"+book+"/chapters/"+first_chapter
 seed=call("/social/writer/books/"+book+"/chapters/"+first_chapter+"/comments",token,"POST",{"chapterRevision":1,"body":"Welcome to the story!","anonymous":False})["id"]
 
+def submit_report(page, button, details):
+    page.get_by_role("button",name=button,exact=True).click()
+    page.get_by_role("radio",name="Spam or scam",exact=True).click()
+    page.get_by_label("Additional details",exact=True).fill(details)
+    page.get_by_role("button",name="Submit report",exact=True).click()
+    page.get_by_text("Report submitted",exact=True).wait_for()
+    page.get_by_role("button",name="Done",exact=True).click()
+
 reader = "reader_" + suffix
 errors=[]
 with sync_playwright() as p:
@@ -72,11 +80,13 @@ with sync_playwright() as p:
     page.get_by_role("button",name="Anonymous comment: off",exact=True).click()
     page.get_by_role("button",name="Post comment",exact=True).click()
     page.get_by_text("An anonymous reading comment.",exact=True).wait_for()
+    submit_report(page,"Report comment","Test comment report")
     page.get_by_role("button",name="Close comments",exact=True).click()
     page.get_by_text("Next chapter",exact=True).last.click()
     page.get_by_text("The second chapter is live.",exact=True).wait_for()
     page.get_by_text("Finish",exact=True).last.click()
     page.get_by_text("Read now",exact=True).last.wait_for()
+    submit_report(page,"Report story","Test story report")
     page.get_by_role("button",name="Close story details",exact=True).click()
     page.get_by_role("button",name="Direct messages",exact=True).click()
     page.get_by_role("button",name="New group",exact=True).click()
@@ -119,9 +129,10 @@ with sync_playwright() as p:
     expect(page.get_by_label("Write a message",exact=True)).to_have_value("")
     page.get_by_text("Hello from reader mode.",exact=True).wait_for()
     assert call("/chat/writer/direct/"+direct+"/messages",token)[0]["body"]=="Hello from reader mode."
-    call("/chat/writer/direct/"+direct+"/messages",token,"POST",{"body":"Automatic reply from writer."})
+    reply_id=call("/chat/writer/direct/"+direct+"/messages",token,"POST",{"body":"Automatic reply from writer."})["id"]
     # No manual refresh: the foreground chat should pick up the incoming message.
     page.get_by_text("Automatic reply from writer.",exact=True).wait_for()
+    submit_report(page,"Report message","Test DM report")
     page.get_by_role("button",name="Close dialog",exact=True).click()
     page.get_by_text("Alerts",exact=True).click()
     page.get_by_text("New direct message",exact=True).wait_for()
@@ -132,6 +143,13 @@ with sync_playwright() as p:
     second_reader=call("/auth/login",method="POST",body={"loginName":reader,"password":password})["token"]
     page.get_by_text("Profile",exact=True).click()
     page.get_by_role("button",name="Settings",exact=True).click()
+    page.get_by_role("button",name="Reports & safety",exact=True).click()
+    page.get_by_text("Test comment report",exact=True).wait_for()
+    page.get_by_text("Test story report",exact=True).wait_for()
+    page.get_by_text("Test DM report",exact=True).wait_for()
+    page.get_by_role("button",name="Resolved",exact=True).click()
+    page.get_by_text("No reports in this section.",exact=True).wait_for()
+    page.get_by_role("button",name="Back to Settings",exact=True).click()
     page.get_by_role("button",name="Password & security",exact=True).click()
     page.get_by_text("This session",exact=True).wait_for()
     page.get_by_text("Other session",exact=True).wait_for()
@@ -163,9 +181,19 @@ assert call("/safety/reader/permissions",reader_token)=={"dmPolicy":"everyone","
 call("/safety/reader/permissions",reader_token,"PUT",{"dmPolicy":"following","invitePolicy":"nobody"})
 assert call("/safety/reader/permissions",reader_token)=={"dmPolicy":"following","invitePolicy":"nobody"}
 assert call("/safety/writer/permissions",token)=={"dmPolicy":"everyone","invitePolicy":"everyone"}
+reports=call("/safety/reader/reports?status=submitted",reader_token)
+assert {r["targetType"] for r in reports}=={"book","comment","direct_message"}, reports
+duplicate=call("/safety/reader/reports/comment/"+seed,reader_token,"POST",{"reason":"spam","details":"Repeated report"})
+assert duplicate["id"]==next(r["id"] for r in reports if r["targetType"]=="comment")
+assert len(call("/safety/reader/reports",reader_token))==3
+assert call("/safety/writer/reports",token)==[]
+expect_http(403,"/admin/reports",reader_token)
+expect_http(403,"/admin/reports/"+duplicate["id"]+"/evidence",reader_token)
 # Separate disposable account: verify shared account lifecycle and session authorization.
 disposable="security_"+suffix
 a=register(disposable)
+call("/profiles/reader",a,"PUT",{"handle":disposable,"displayName":"Other reader","bio":""})
+expect_http(404,"/safety/reader/reports/direct_message/"+reply_id,a,"POST",{"reason":"spam","details":""})
 b=call("/auth/login",method="POST",body={"loginName":disposable,"password":password})["token"]
 sessions=call("/account/sessions",a)
 assert len(sessions)==2 and sum(s["current"] for s in sessions)==1

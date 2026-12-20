@@ -1,9 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useState, type PropsWithChildren } from 'react';
+import { useEffect, useState, type PropsWithChildren } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useApp } from '../../app/AppProvider';
-import {javaMode} from '../../data/javaCloud';
+import {javaMode,javaRequest} from '../../data/javaCloud';
 import { spacing, typography } from '../../shared/design/theme';
 import type { AppMode, Book } from '../../shared/types/domain';
 import { StoryRow } from '../reader/ReaderStoryPreview';
@@ -31,7 +31,9 @@ export function ProfileSettingsPage({
 }) {
   const styles = useStyles();
   const { palette } = useAppTheme();
-  const { readerSettings } = useApp();
+  const { readerSettings,cloud } = useApp();
+  const [staff,setStaff]=useState(false);
+  useEffect(()=>{let current=true;setStaff(false);if(javaMode&&cloud.session?.token)javaRequest<{role:string}>('/admin/me',cloud.session.token).then(v=>{if(current)setStaff(v.role==='admin'||v.role==='moderator')}).catch(()=>{});return()=>{current=false}},[cloud.session?.token]);
   const [switching, setSwitching] = useState(false);
   const [modeError, setModeError] = useState(false);
   const nextMode = activeMode === 'READER' ? 'WRITER' : 'READER';
@@ -87,6 +89,7 @@ export function ProfileSettingsPage({
               </SettingsGroup>
 
               <SettingsGroup title="Privacy">
+                {javaMode&&<SettingRow label={pageTitles.reports} icon="flag-outline" onPress={()=>onOpenPage('reports')}/>}
                 {activeMode==='READER'&&<SettingRow label="Public library" icon="library-outline" onPress={onManageLibrary} />}
                 {javaMode?<SettingRow label="Social permissions & blocked accounts" icon="shield-outline" onPress={()=>onOpenPage('social')}/>:<SettingRow label="Muted and blocked readers" icon="shield-outline" onPress={onManageRestrictions} />}
               </SettingsGroup>
@@ -102,6 +105,7 @@ export function ProfileSettingsPage({
               {modeError && <Text accessibilityRole="alert" style={styles.error}>Couldn’t switch modes. Try again.</Text>}
 
               <SettingsGroup title="Company & support">
+                {staff&&<SettingRow label={pageTitles.moderation} icon="shield-checkmark-outline" onPress={()=>onOpenPage('moderation')}/>}
                 <SettingRow label={pageTitles.terms} icon="document-text-outline" onPress={() => onOpenPage('terms')} />
                 {javaMode&&<SettingRow label={pageTitles.feedback} icon="chatbox-ellipses-outline" onPress={()=>onOpenPage('feedback')}/>}
                 <SettingRow label={pageTitles.help} icon="help-circle-outline" onPress={() => onOpenPage('help')} />

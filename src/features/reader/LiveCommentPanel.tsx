@@ -1,3 +1,4 @@
+import {ReportDialog,type ReportTarget} from '../profile/ReportSafety';
 import { useEffect, useRef, useState } from 'react';
 import { Modal, View, Text, ScrollView, TextInput, Pressable, KeyboardAvoidingView, Platform, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -44,6 +45,7 @@ export function LiveCommentPanel({bookId,chapterId,revision,range,colors:c,close
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
   const [retry,setRetry]=useState(0);
+  const [reportTarget,setReportTarget]=useState<ReportTarget>();
   const locked=useRef(false);
   const parent=thread[thread.length-1];
   const root='/social/reader/books/'+bookId+'/chapters/'+chapterId;
@@ -96,6 +98,7 @@ export function LiveCommentPanel({bookId,chapterId,revision,range,colors:c,close
         {!item.deleted&&button((item.likedByMe?'Unlike':'Like')+' · '+item.likes,()=>void action(async()=>{await request(social+item.id+'/like',item.likedByMe?'DELETE':'PUT');await refresh()}),false,item.likedByMe)}
         {button('Replies',()=>openThread(item))}
         {!item.deleted&&button('Awards · '+item.awards,()=>void action(async()=>{if(awardBox?.id===item.id){setAwardBox(undefined);return}setAwardBox({id:item.id,counts:await request<Award[]>(social+item.id+'/awards')})}))}
+        {!item.deleted&&!item.mine&&button('Report comment',()=>setReportTarget({kind:'comment',id:item.id,label:'Chapter comment'}))}
         {!item.deleted&&item.mine&&button('Delete',()=>void action(async()=>{await request(social+item.id,'DELETE');setAwardBox(undefined);await refresh()}))}
       </View>
       {awardBox?.id===item.id&&<View style={{gap:6}}><Text style={{color:c.muted,fontSize:12}}>{item.mine?'Awards received':'Free awards · tap again to remove'}</Text><View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>
@@ -103,6 +106,7 @@ export function LiveCommentPanel({bookId,chapterId,revision,range,colors:c,close
       </View></View>}
     </View>
   }
+  if(reportTarget)return <ReportDialog target={reportTarget} reporterRole="reader" onClose={()=>setReportTarget(undefined)}/>;
   return <Modal transparent animationType="fade" onRequestClose={close}>
     <KeyboardAvoidingView behavior={Platform.OS==='ios'?'padding':Platform.OS==='android'?'height':undefined} style={{flex:1,justifyContent:'flex-end',alignItems:'center',backgroundColor:'#0007'}}>
       <SafeAreaView style={{backgroundColor:c.surface,width:'100%',maxWidth:width>=768?640:undefined,height:Math.min(height*0.86,760),borderTopLeftRadius:22,borderTopRightRadius:22,padding:16,gap:8}}>

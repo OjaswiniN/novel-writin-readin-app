@@ -1,3 +1,4 @@
+import {ReportDialog} from '../profile/ReportSafety';
 import { javaMode, isServerBook, javaRequest, type ChapterSummary } from '../../data/javaCloud';
 import { LiveReadingRoom } from './LiveReadingRoom';
 import { useState, useEffect } from 'react';
@@ -69,6 +70,7 @@ export function StoryDetails({ book, onClose }: { book: Book; onClose: () => voi
   const { palette } = useAppTheme();
   const { cloud } = useApp();
   const [reading, setReading] = useState(false);
+  const [reporting,setReporting]=useState(false);
   const [liveChapters,setLiveChapters]=useState<ChapterSummary[]>([]);
   useEffect(()=>{
     if(!javaMode||!isServerBook(book.id)||!cloud.session)return;
@@ -97,6 +99,7 @@ export function StoryDetails({ book, onClose }: { book: Book; onClose: () => voi
         .record(book, { saved: true, savedAt: Date.now() })
         .catch(() => setError('Could not save. Sign in again or retry.'));
   }, [pending, cloud.session, saved, book, cloud]);
+  if(reporting)return <ReportDialog target={{kind:'book',id:book.id,label:book.title}} reporterRole="reader" onClose={()=>setReporting(false)}/>;
   if (reading) return javaMode&&isServerBook(book.id)? <LiveReadingRoom book={book} close={()=>setReading(false)}/>: <ReadingRoom book={book} close={() => setReading(false)} />;
   const category = book.category.trim();
   const description = book.description.trim();
@@ -159,6 +162,7 @@ export function StoryDetails({ book, onClose }: { book: Book; onClose: () => voi
                 />
               )}
             </View>
+            {javaMode&&isServerBook(book.id)&&cloud.session&&<Button secondary label="Report story" onPress={()=>setReporting(true)}/>}
             <View style={{flexDirection:'row',flexWrap:'wrap',gap:6,marginTop:12}}>
               {(['Overview','Chapters','Reviews','Discussion'] as const).map(t=><Pressable key={t} accessibilityRole="button" accessibilityState={{selected:tab===t}} onPress={()=>setTab(t)} style={{paddingHorizontal:10,paddingVertical:8,borderRadius:12,backgroundColor:tab===t?palette.greenFill:palette.sage}}><Text style={{color:tab===t?'#FFFFFF':palette.forest,fontSize:13}}>{t}</Text></Pressable>)}
             </View>
