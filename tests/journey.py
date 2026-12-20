@@ -10,7 +10,10 @@ with sync_playwright() as p:
     def page(w):
         t = b.new_page(viewport={"width": w, "height": 900}, reduced_motion="reduce")
         t.set_default_timeout(12000)
-        t.on("pageerror", lambda e: errors.append(str(e)))
+        t.on("pageerror", lambda e: (errors.append(str(e)), print("Browser error:", e, flush=True)))
+        t.on("console", lambda msg: print("Browser console:", msg.text, flush=True) if msg.type == "error" else None)
+        t.on("requestfailed", lambda req: print("Request failed:", req.url, req.failure, flush=True))
+        t.on("response", lambda res: print("HTTP error:", res.status, res.url, flush=True) if res.status >= 400 else None)
         t.goto(url)
         return t
 
@@ -99,6 +102,7 @@ with sync_playwright() as p:
         assert not errors, errors
         print("guest reading, save, cross-session resume passed")
     except Exception as e:
-        print(t.locator("body").inner_text()[-900:])
+        print("Browser errors:", errors, flush=True)
+        print("Page text:", t.locator("body").inner_text()[-900:], flush=True)
         t.screenshot(path="/tmp/failure.png")
         raise
