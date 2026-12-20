@@ -5,6 +5,7 @@ import { useApp } from '../../app/AppProvider';
 import {javaMode} from '../../data/javaCloud';
 import {LiveNotificationPreferences,LiveSocialPermissions} from './LiveAccountPanels';
 import {ReportsSafetyCentre,ModerationConsole} from './ReportSafety';
+import {DiscoveryPreferencesPanel} from '../reader/DiscoveryPreferencesPanel';
 import {LiveAccountManagement} from './LiveAccountManagement';
 import type { ReaderSettings } from '../../data/readerSettings';
 import { createThemedStyles, useAppTheme } from '../../shared/design/AppTheme';
@@ -89,7 +90,8 @@ export function ProfileAccountSettings({ view }: { view: AccountSettingsView }) 
         </SettingsCard>
       )}
 
-      {view === 'content' && (
+      {view==='content'&&javaMode&&<DiscoveryPreferencesPanel/>}
+      {view === 'content' && !javaMode && (
         <>
           <SettingsCard>
             <View style={styles.settingRow}>

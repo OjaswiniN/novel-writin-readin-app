@@ -60,10 +60,19 @@ class DiscoveryControllerTest {
         mvc.perform(put("/api/v1/social/reader/follows/writer/"+author.handle()).header("Authorization",reader.auth()))
             .andExpect(status().isNoContent());
         mvc.perform(get(base+"/recommendations").header("Authorization",reader.auth()))
-            .andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(book)).andExpect(jsonPath("$[0].score").value(9));
+            .andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(book)).andExpect(jsonPath("$[0].score").value(9))
+            .andExpect(jsonPath("$[0].matchedTags[0]").value("mystery")).andExpect(jsonPath("$[0].languageMatch").value(true))
+            .andExpect(jsonPath("$[0].followedAuthor").value(true));
         String progress=json.writeValueAsString(Map.of("chapterId",chapter,"chapterRevision",1,"position",5,"expectedVersion",0));
         mvc.perform(put(base+"/progress/"+book).header("Authorization",reader.auth()).contentType("application/json").content(progress))
             .andExpect(status().isOk());
+        mvc.perform(put(base+"/discovery/preferences").header("Authorization",reader.auth()).contentType("application/json")
+            .content("{\"languages\":[\"hi\"],\"tags\":[\"mystery\"],\"useFollowing\":false,\"hideStarted\":true,\"languageOnly\":true,\"timezone\":\"Asia/Kolkata\"}"))
+            .andExpect(status().isOk());
+        mvc.perform(get(base+"/recommendations").header("Authorization",reader.auth()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$[?(@.id == '"+book+"')]").isEmpty());
+        mvc.perform(get(base+"/discovery/preferences").header("Authorization",author.auth()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.tags.length()").value(0));
         mvc.perform(get(base+"/discovery/books").param("tag","mystery").param("language","hi").param("author",author.handle()).header("Authorization",reader.auth()))
             .andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(book));
         mvc.perform(get(base+"/discovery/books").param("q","@"+author.handle()).param("sort","relevance").header("Authorization",reader.auth()))

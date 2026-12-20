@@ -10,11 +10,13 @@ import {javaRequest,mapBook,type PublishedBook} from '../../data/javaCloud';
 import {createThemedStyles} from '../../shared/design/AppTheme';
 import {spacing,typography} from '../../shared/design/theme';
 import type {Book} from '../../shared/types/domain';
+import {DiscoveryPreferencesPanel} from './DiscoveryPreferencesPanel';
+import {ReaderDialog} from './ReaderDialog';
 import {ReaderSearchField} from './ReaderSearchField';
 import {StoryDetails,StoryRow} from './ReaderStoryPreview';
 
 type Sort='newest'|'relevance'|'trending'|'top'|'personalized';
-type Hit=PublishedBook&{score:number};
+type Hit=PublishedBook&{score:number;matchedTags?:string[];languageMatch?:boolean;followedAuthor?:boolean};
 type Facet={name:string;stories:number};
 type Facets={tags:Facet[];languages:Facet[]};
 type Author={handle:string;displayName:string;bio:string};
@@ -25,6 +27,7 @@ export function LiveExploreScreen(){
   const styles=useStyles();const {cloud,catalog}=useApp();const token=cloud.session?.token;
   const focused=useIsFocused();const navigation=useNavigation<BottomTabNavigationProp<ReaderTabParamList,'Explore'>>();
   const {params}=useRoute<RouteProp<ReaderTabParamList,'Explore'>>();
+  const [editingPrefs,setEditingPrefs]=useState(false);
   const [query,setQuery]=useState('');const [sort,setSort]=useState<Sort>('newest');const [tab,setTab]=useState<'stories'|'authors'>('stories');
   const [tag,setTag]=useState('');const [language,setLanguage]=useState('');const [author,setAuthor]=useState<Author>();const [showTags,setShowTags]=useState(false);
   const [facets,setFacets]=useState<Facets>({tags:[],languages:[]});const [facetError,setFacetError]=useState('');
@@ -40,12 +43,12 @@ export function LiveExploreScreen(){
     try{
       const q=new URLSearchParams({limit:String(pageSize)});
       if(tab==='authors'){
-        q.set('q',query.trim().slice(0,100));if(next&&authors.length)q.set('afterHandle',authors[authors.length-1].handle);
+        q.set('q',query.trim().slice(0,100));const lastAuthor=authors[authors.length-1];if(next&&lastAuthor)q.set('afterHandle',lastAuthor.handle);
         const rows=await javaRequest<Author[]>('/reader/search/authors?'+q.toString(),token);
         if(generation===epoch.current){setAuthors(old=>next?[...old,...rows.filter(r=>!old.some(v=>v.handle===r.handle))]:rows);setMore(rows.length===pageSize)}
       }else{
         if(actualSort!=='personalized'){q.set('sort',actualSort);q.set('q',query.trim().slice(0,150));if(tag)q.set('tag',tag);if(language)q.set('language',language);if(author)q.set('author',author.handle)}
-        if(next&&hits.length){const last=hits[hits.length-1];q.set('afterScore',String(last.score));q.set('afterId',last.id)}
+        const last=hits[hits.length-1];if(next&&last){q.set('afterScore',String(last.score));q.set('afterId',last.id)}
         const rows=await javaRequest<Hit[]>((actualSort==='personalized'?'/reader/recommendations?':'/reader/discovery/books?')+q.toString(),token);
         if(generation===epoch.current){setHits(old=>next?[...old,...rows.filter(r=>!old.some(v=>v.id===r.id))]:rows);setMore(rows.length===pageSize)}
       }
@@ -79,10 +82,12 @@ export function LiveExploreScreen(){
         </View>
         <View style={styles.chips}>{sorts.filter(([s])=>s!=='relevance'||query.trim()).map(([s,title])=><View key={s}>{chip(title,()=>{if(s==='personalized'){setQuery('');setTag('');setLanguage('');setAuthor(undefined)}setSort(s)},actualSort===s)}</View>)}</View>
         <View style={styles.header}><Text accessibilityRole="header" style={styles.heading}>{sort==='trending'?'Trending stories':sort==='top'?'Top ranked stories':actualSort==='personalized'?'Recommended for you':query.trim()?'Search results':'Discover stories'}</Text>{chip('Refresh',()=>setReload(v=>v+1))}</View>
+        {actualSort==='personalized'&&<View style={styles.panel}><Text style={styles.muted}>Recommendations use your selected languages, tags and optional author follows.</Text>{chip('Refine recommendations',()=>setEditingPrefs(true))}</View>}
         {rank&&<Text style={styles.muted}>{sort==='trending'?'Unique active voters in the last 7 days':'Unique active voters of all time'} · One vote-based score per reader per story. Rankings respect your filters.</Text>}
         {hits.map((hit,i)=><View key={hit.id} style={styles.result}>
           {rank&&<View style={styles.rank}><Ionicons name={i===0?'trophy-outline':'stats-chart-outline'} size={18} color={styles.rankText.color}/><Text style={styles.rankText}>#{i+1}</Text></View>}
-          <View style={styles.story}><StoryRow book={mapBook(hit)} onOpen={()=>open(hit)}/><View style={styles.chips}>{rank&&<Text style={styles.muted}>{hit.score} {hit.score===1?'voter':'voters'}</Text>}{hit.tags.slice(0,4).map(t=><Pressable key={t} accessibilityRole="button" accessibilityLabel={'Filter by tag '+t} onPress={()=>setTag(t)}><Text style={styles.smallTag}>#{t}</Text></Pressable>)}</View></View>
+          <View style={styles.story}><StoryRow book={mapBook(hit)} onOpen={()=>open(hit)}/>
+          {actualSort==='personalized'&&<Text style={styles.muted}>{[hit.followedAuthor?'Author you follow':'',hit.languageMatch?'Preferred language':'',...(hit.matchedTags??[]).map(t=>'#'+t)].filter(Boolean).join(' · ')||'Explore something new'}</Text>}<View style={styles.chips}>{rank&&<Text style={styles.muted}>{hit.score} {hit.score===1?'voter':'voters'}</Text>}{(hit.tags??[]).slice(0,4).map(t=><Pressable key={t} accessibilityRole="button" accessibilityLabel={'Filter by tag '+t} onPress={()=>setTag(t)}><Text style={styles.smallTag}>#{t}</Text></Pressable>)}</View></View>
         </View>)}
         {!busy&&!error&&!hits.length&&<Text style={styles.muted}>{rank?'No ranked stories yet for these filters.':'No matching stories.'}</Text>}
       </>:<>
@@ -94,6 +99,7 @@ export function LiveExploreScreen(){
       {busy&&<Text accessibilityLiveRegion="polite" style={styles.muted}>Loading discovery…</Text>}
       {more&&!busy&&chip('Load more',()=>void load(true))}
     </View></ScrollView>
+    {editingPrefs&&<ReaderDialog title="Discovery preferences" onClose={()=>setEditingPrefs(false)}><ScrollView keyboardShouldPersistTaps="handled"><DiscoveryPreferencesPanel onSaved={()=>setReload(v=>v+1)}/></ScrollView></ReaderDialog>}
     {selected&&<StoryDetails book={selected} onClose={()=>setSelected(undefined)}/>}
   </SafeAreaView>
 }

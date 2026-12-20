@@ -22,6 +22,8 @@ class DiscoveryController {
     DiscoveryController(JdbcTemplate jdbc){this.jdbc=jdbc;}
     record BookResult(UUID id,String title,String description,String language,String authorHandle,String authorName,
         OffsetDateTime publishedAt,int score,List<String> tags) {}
+    record Recommendation(UUID id,String title,String description,String language,String authorHandle,String authorName,
+        OffsetDateTime publishedAt,int score,List<String> tags,List<String> matchedTags,boolean languageMatch,boolean followedAuthor) {}
     record AuthorResult(String handle,String displayName,String bio) {}
     record Tags(@NotNull @Size(max=10) List<@NotBlank @Size(max=40) String> tags) {}
     record Preferences(@NotNull @Size(max=10) List<@NotBlank @Size(max=35) @Pattern(regexp="[a-zA-Z]{2,8}(-[a-zA-Z0-9]{1,8})*") String> languages,
@@ -187,7 +189,7 @@ class DiscoveryController {
     }
 
     @GetMapping("/reader/recommendations")
-    List<BookResult> recommendations(@AuthenticationPrincipal UUID account,
+    List<Recommendation> recommendations(@AuthenticationPrincipal UUID account,
         @RequestParam(required=false) Integer afterScore,@RequestParam(required=false) UUID afterId,
         @RequestParam(defaultValue="30") @Min(1) @Max(100) int limit) {
         cursor(afterScore,afterId);
@@ -197,24 +199,30 @@ class DiscoveryController {
                 coalesce(p.use_following,true) as use_following,coalesce(p.hide_started,false) as hide_started,
                 coalesce(p.language_only,false) as language_only
                 from (select cast(? as uuid) as id) a left join reader_discovery_preferences p on p.account_id=a.id
-            ), candidate as (
+            ), signals as (
                 select b.id,b.title,b.description,b.language,wp.handle,wp.display_name,b.published_at,
-                (3*(select count(*) from book_tags t where t.book_id=b.id and t.tag=any(p.tags))
-                  +case when lower(b.language)=any(p.languages) then 2 else 0 end
-                  +case when p.use_following and exists(select 1 from profile_follows f where f.follower_account=?
-                    and f.follower_role='reader' and f.target_account=b.author_id and f.target_role='writer') then 4 else 0 end)::int as score,
-                array(select t.tag from book_tags t where t.book_id=b.id order by t.tag) as tags
+                array(select t.tag from book_tags t where t.book_id=b.id order by t.tag) as tags,
+                array(select t.tag from book_tags t where t.book_id=b.id and t.tag=any(p.tags) order by t.tag) as matched_tags,
+                lower(b.language)=any(p.languages) as language_match,
+                (p.use_following and exists(select 1 from profile_follows f where f.follower_account=?
+                    and f.follower_role='reader' and f.target_account=b.author_id and f.target_role='writer')) as followed_author
                 from books b join role_profiles wp on wp.account_id=b.author_id and wp.role='writer' join accounts a on a.id=b.author_id cross join prefs p
-                where b.status='published' and a.status='active' and b.author_id<>?
+                where b.status='published' and b.moderation_state='clear' and a.status='active' and b.author_id<>?
                 and (not p.language_only or lower(b.language)=any(p.languages))
-                and (not p.hide_started or not exists(select 1 from reading_progress r where r.account_id=? and r.book_id=b.id))
+                and (not p.hide_started or not exists(select 1 from reading_progress r where r.account_id=? and r.book_id=b.id and r.position>0))
                 and not exists(select 1 from account_blocks ab where (ab.blocker=? and ab.blocked=b.author_id) or (ab.blocked=? and ab.blocker=b.author_id))
+            ), candidate as (
+                select *, (3*cardinality(matched_tags)+case when language_match then 2 else 0 end
+                    +case when followed_author then 4 else 0 end)::int as score from signals
             ) select * from candidate where true
             """;
         var args=new java.util.ArrayList<Object>(List.of(account,account,account,account,account,account));
         if(afterScore!=null){sql+=" and (score,id)<(?,?)";args.add(afterScore);args.add(afterId);}
         args.add(limit);
-        return jdbc.query(sql+" order by score desc,id desc limit ?",DiscoveryController::mapBook,args.toArray());
+        return jdbc.query(sql+" order by score desc,id desc limit ?",(rs,n)->new Recommendation(
+            rs.getObject("id",UUID.class),rs.getString("title"),rs.getString("description"),rs.getString("language"),
+            rs.getString("handle"),rs.getString("display_name"),rs.getObject("published_at",OffsetDateTime.class),rs.getInt("score"),
+            strings(rs.getArray("tags")),strings(rs.getArray("matched_tags")),rs.getBoolean("language_match"),rs.getBoolean("followed_author")),args.toArray());
     }
 
     @GetMapping("/reader/streak")

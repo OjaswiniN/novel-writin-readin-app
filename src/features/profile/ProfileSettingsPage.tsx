@@ -78,7 +78,7 @@ export function ProfileSettingsPage({
                 {javaMode&&<SettingRow label={pageTitles.account} icon="person-circle-outline" onPress={()=>onOpenPage('account')}/>}
                 <SettingRow label={pageTitles.security} icon="lock-closed-outline" onPress={() => onOpenPage('security')} />
                 <SettingRow label={pageTitles.notifications} icon="notifications-outline" onPress={() => onOpenPage('notifications')} />
-                <SettingRow label={pageTitles.content} icon="language-outline" onPress={() => onOpenPage('content')} />
+                {(!javaMode||activeMode==='READER')&&<SettingRow label={pageTitles.content} icon="language-outline" onPress={() => onOpenPage('content')} />}
                 <SettingRow label={pageTitles.theme} icon="contrast-outline" value={readerSettings.theme === 'light' ? 'Light' : 'Dark'}
                   onPress={() => onOpenPage('theme')} />
               </SettingsGroup>
