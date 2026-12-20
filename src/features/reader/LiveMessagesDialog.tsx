@@ -126,8 +126,8 @@ export function LiveMessagesDialog({onClose,initialInvite}:{onClose:()=>void;ini
         if(!active||serial!==mutationEpoch.current)return;
         // Refresh newest page and retain previously loaded older messages.
         setMessages(old=>{
-          if(!rows.length)return [];
           const last=rows[rows.length-1];
+          if(!last)return [];
           const ids=new Set(rows.map(m=>m.id));
           const older=old.filter(m=>!ids.has(m.id)&&(Date.parse(m.createdAt)<Date.parse(last.createdAt)||
              (Date.parse(m.createdAt)===Date.parse(last.createdAt)&&m.id<last.id)));
