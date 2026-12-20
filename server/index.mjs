@@ -1,7 +1,7 @@
 import { studio } from './studio.mjs';
 import { createServer } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
-import { createReadStream, readdirSync } from 'node:fs';
+import { createReadStream, readdirSync, statSync } from 'node:fs';
 import { extname } from 'node:path';
 
 const db = new DatabaseSync(process.env.DB_PATH || 'catalog.sqlite');
@@ -32,6 +32,7 @@ const mime = {
   '.json': 'application/json',
   '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon',
+  '.mp4': 'video/mp4',
 };
 const assets = new Map(
   readdirSync('dist', { recursive: true, withFileTypes: true })
@@ -64,6 +65,29 @@ createServer((req, res) => {
   const file = assets.get(path === '/' ? '/index.html' : path);
   if (!file) return res.writeHead(404).end();
   res.setHeader('Content-Type', mime[extname(file)] || 'application/octet-stream');
+  if (extname(file) === '.mp4') {
+    const size = statSync(file).size;
+    res.setHeader('Accept-Ranges', 'bytes');
+    const range = req.headers.range;
+    let start = 0, end = size - 1;
+    if (range) {
+      const match = /^bytes=(\d*)-(\d*)$/.exec(range);
+      if (!match || (!match[1] && !match[2])) return res.writeHead(416, { 'Content-Range': 'bytes */' + size }).end();
+      if (!match[1]) start = Math.max(0, size - Number(match[2]));
+      else {
+        start = Number(match[1]);
+        if (match[2]) end = Math.min(end, Number(match[2]));
+      }
+      if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || start > end || start >= size)
+        return res.writeHead(416, { 'Content-Range': 'bytes */' + size }).end();
+      res.statusCode = 206;
+      res.setHeader('Content-Range', 'bytes ' + start + '-' + end + '/' + size);
+    }
+    res.setHeader('Content-Length', end - start + 1);
+    if (req.method === 'HEAD') return res.end();
+    return createReadStream(file, { start, end }).on('error', () => res.destroy()).pipe(res);
+  }
+  if (req.method === 'HEAD') return res.end();
   createReadStream(file)
     .on('error', () => res.destroy())
     .pipe(res);

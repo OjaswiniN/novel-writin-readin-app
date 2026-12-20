@@ -145,3 +145,10 @@ h1{font-size:clamp(46px,6.1vw,93px)}
 .rights b{color:white}
 @media(max-width:800px){#studio .paper{order:2;margin:0 10px 0 0}}
 #studio p em{color:inherit}
+
+/* Product trailer is click-to-play; never plays automatically. */
+.product-tour{display:grid;gap:20px}
+.product-tour>div p{margin-bottom:0}
+.product-tour video{display:block;width:100%;aspect-ratio:16/9;object-fit:contain;background:#21182f;border-radius:18px;border:1px solid var(--rule);box-shadow:0 15px 40px #2b204119}
+.product-tour details{max-width:70ch;font-size:14px}
+.product-tour details p{max-width:none;margin-top:8px}

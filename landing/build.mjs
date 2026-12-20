@@ -3,7 +3,7 @@ const out=process.argv[2] || 'dist';
 const put=(source,file)=>copy(source,out+'/'+file);
 mkdirSync(out,{recursive:true});
 if (!process.argv.includes('--refresh')) put(out+'/index.html','app.html');
-for(const file of ['index.html','welcome.css','welcome.js']) put('landing/'+file,file);
+for(const file of ['index.html','welcome.css','welcome.js','taleo-launch-trailer.mp4']) put('landing/'+file,file);
 for(const n of [0,1,5]) put('src/features/reader/assets/story-'+n+'.jpg','cover-'+n+'.jpg');
 for(const [family,style,filename] of [
  ['manrope','500Medium','Manrope'],['manrope','700Bold','Manrope'],
