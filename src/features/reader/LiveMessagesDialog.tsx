@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, Share, Text, TextInput, View } from 'react-native';
+import { AppState, Platform, Pressable, ScrollView, Share, Text, TextInput, View } from 'react-native';
 import { useApp } from '../../app/AppProvider';
 import { ApiError, fetchProfile, javaRequest } from '../../data/javaCloud';
 import { useAppTheme } from '../../shared/design/AppTheme';
@@ -59,6 +59,7 @@ export function LiveMessagesDialog({onClose,initialInvite}:{onClose:()=>void;ini
   const [notice,setNotice]=useState('');
   const [confirm,setConfirm]=useState('');
   const lock=useRef(false);
+  const mutationEpoch=useRef(0);
   const groupRoot='/community/'+role+'/groups';
   const chat='/chat/'+role;
   const admin=membership?.memberRole==='owner'||membership?.memberRole==='admin';
@@ -74,7 +75,7 @@ export function LiveMessagesDialog({onClose,initialInvite}:{onClose:()=>void;ini
   }
   async function act(work:()=>Promise<void>){
     if(lock.current)return;
-    lock.current=true;setBusy(true);setError('');setNotice('');
+    lock.current=true;++mutationEpoch.current;setBusy(true);setError('');setNotice('');
     try{await work()}catch(e){setError(e instanceof Error?e.message:String(e))}
     finally{lock.current=false;setBusy(false)}
   }
@@ -109,6 +110,39 @@ export function LiveMessagesDialog({onClose,initialInvite}:{onClose:()=>void;ini
     setTarget({kind:'groups',id:g.id,title:g.name});setThread(undefined);setGroup(undefined);setMembership(undefined);setLink(undefined);setPin(undefined);setMessages([]);setMoreMessages(false);setDraft('');setConfirm('');setScreen('chat');
     await loadGroup(g.id);await loadMessages(chat+'/groups/'+g.id)
   }
+  // Lightweight foreground refresh, not WebSocket transport. Ignore stale responses
+  // whenever the user starts a mutation or changes conversations.
+  useEffect(()=>{
+    if(profile!=='ready'||screen!=='chat'||!target||!token||
+       (target.kind==='direct'&&thread?.state!=='accepted')||
+       (target.kind==='groups'&&!membership))return;
+    let active=true,running=false;
+    const refresh=async()=>{
+      if(!active||running||lock.current||AppState.currentState==='background'||AppState.currentState==='inactive'||
+         (Platform.OS==='web'&&document.visibilityState==='hidden'))return;
+      running=true;const serial=mutationEpoch.current;
+      try{
+        const rows=await api<Message[]>(path+'/messages?limit='+count);
+        if(!active||serial!==mutationEpoch.current)return;
+        // Refresh newest page and retain previously loaded older messages.
+        setMessages(old=>{
+          if(!rows.length)return [];
+          const last=rows[rows.length-1];
+          const ids=new Set(rows.map(m=>m.id));
+          const older=old.filter(m=>!ids.has(m.id)&&(Date.parse(m.createdAt)<Date.parse(last.createdAt)||
+             (Date.parse(m.createdAt)===Date.parse(last.createdAt)&&m.id<last.id)));
+          return [...rows,...older];
+        });
+        if(rows.length===count)setMoreMessages(true);
+      }catch(e){
+        if(active&&serial===mutationEpoch.current&&e instanceof ApiError&&(e.status===403||e.status===404||e.status===401)){
+          setMessages([]);setMembership(undefined);setTarget(undefined);setScreen('inbox');setError('Conversation access changed. Refresh the inbox.');
+        }
+      }finally{running=false}
+    };
+    const timer=setInterval(()=>void refresh(),5000);
+    return()=>{active=false;clearInterval(timer)};
+  },[profile,screen,target?.id,target?.kind,thread?.state,membership?.id,token,role]);
   async function back(){
     if(screen==='chat'||screen==='new'||screen==='create'||screen==='discover'||screen==='requests'||screen==='join'){setScreen('inbox');setTarget(undefined);await inbox()}
     else if(screen==='info'){setScreen('chat');if(target)await loadMessages(path)}
@@ -171,6 +205,7 @@ export function LiveMessagesDialog({onClose,initialInvite}:{onClose:()=>void;ini
           {thread?.state==='pending'&&<><Text style={muted}>{thread.requestedByMe?'Waiting for the recipient to accept.':'Accept this conversation to exchange messages.'}</Text>{thread.requestedByMe?button('Refresh request',()=>void act(async()=>{await inbox();const rows=await all<Thread>(chat+'/direct');const t=rows.find(t=>t.id===target.id);if(t)await openDirect(t)})):line(<>{button('Accept request',()=>void act(async()=>{await openDirect(await api<Thread>(path+'/decision','POST',{accept:true}))}))}{button('Decline request',()=>void act(async()=>{await openDirect(await api<Thread>(path+'/decision','POST',{accept:false}))}))}</>)}</>}
           {thread?.state==='declined'&&<Text style={muted}>This request was declined.</Text>}
           {(thread?.state==='accepted'||(target.kind==='groups'&&membership))&&<>
+            <Text style={muted}>Messages update automatically while this conversation is open.</Text>
             {target.kind==='direct'&&button('Refresh messages',()=>void act(()=>loadMessages(path)))}
             {pin&&<View style={{padding:10,borderRadius:10,backgroundColor:c.background,gap:4}}>{heading('Pinned message')}<Text numberOfLines={2} style={{color:c.ink}}>{pin.body}</Text>{admin&&button('Unpin',()=>void act(async()=>{await api(path+'/pin','DELETE');setPin(undefined)}))}</View>}
             {moreMessages&&button('Load older messages',()=>void act(async()=>{const last=messages[messages.length-1];if(!last)return;const rows=await api<Message[]>(path+'/messages?limit='+count+'&before='+encodeURIComponent(last.createdAt)+'&beforeId='+last.id);setMessages(m=>[...m,...rows.filter(r=>!m.some(x=>x.id===r.id))]);setMoreMessages(rows.length===count)}))}
