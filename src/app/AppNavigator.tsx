@@ -1,3 +1,4 @@
+import {OfflineLaunchScreen} from '../features/reader/OfflineLaunchScreen';
 import { javaMode } from '../data/javaCloud';
 import { CloudWriterScreen } from '../features/writer/CloudWriterScreen';
 import { WriterHomeScreen } from '../features/writer/WriterHomeScreen';
@@ -103,8 +104,9 @@ export function AppNavigator() {
   function closeInvite(){setGroupInvite(undefined);if(Platform.OS==='web')window.history.replaceState(null,'',window.location.pathname+window.location.search)}
   const wide=useWindowDimensions().width>=880;
   useEffect(()=>{
-    if(entry&&cloud.session)window.history.replaceState(null,'','/app.html'+window.location.hash);
+    if(entry&&cloud.session)window.history.replaceState(null,'',window.location.pathname+window.location.hash);
   },[entry,cloud.session]);
+  if(javaMode&&Platform.OS==='web'&&!cloud.session&&(mode==='offline'||(!navigator.onLine&&!entry)))return <OfflineLaunchScreen/>;
   if(entry&&!cloud.session)return <ScrollView style={{backgroundColor:colors.background}} contentContainerStyle={{flexGrow:1,padding:wide?55:16,justifyContent:'center'}}>
     <View style={{width:'100%',maxWidth:1000,alignSelf:'center',gap:wide?55:22,alignItems:'center',flexDirection:wide?'row':'column'}}>
       <View style={{flex:wide?1:undefined,gap:18}}>

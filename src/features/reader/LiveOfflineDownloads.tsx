@@ -1,8 +1,9 @@
 import {useEffect,useState} from 'react';
-import {Text,View,Pressable} from 'react-native';
+import {Text,View,Pressable,Platform} from 'react-native';
 import {useApp} from '../../app/AppProvider';
 import {useAppTheme} from '../../shared/design/AppTheme';
-import {Button} from '../../shared/design/Controls';
+import {Button,Field} from '../../shared/design/Controls';
+import {enableOfflineLaunch,offlineLaunchEnabled,offlineLaunchSupported,clearOfflineLaunch} from '../../data/offlineLaunch';
 import {fetchProgress,javaRequest,type ChapterSummary,type ServerChapter} from '../../data/javaCloud';
 import {CHAPTER_LIMIT,cacheChapter,defaultPrefs,discardProgress,offlineSettings,offlineState,removeDownload,setOfflineSettings,storageBytes,syncOfflineProgress,wifiKnown,type Download,type OfflineSettings,type OfflineState} from '../../data/offlineReading';
 import {pendingAnnotations,syncOfflineAnnotations,refreshAnnotations,discardAnnotation} from '../../data/offlineAnnotations';
@@ -17,6 +18,9 @@ export function LiveOfflineDownloads({books}:{books:Book[]}){
  const [state,setState]=useState<OfflineState>();
  const [annotationQueue,setAnnotationQueue]=useState<Awaited<ReturnType<typeof pendingAnnotations>>>([]);
  const [busy,setBusy]=useState(false);
+ const [launch,setLaunch]=useState(()=>offlineLaunchEnabled(id));
+ const [phrase,setPhrase]=useState('');
+ const [confirmPhrase,setConfirmPhrase]=useState('');
  const [message,setMessage]=useState('');
  const [choice,setChoice]=useState<Book>();
  const [chapters,setChapters]=useState<ChapterSummary[]>([]);
@@ -68,6 +72,7 @@ export function LiveOfflineDownloads({books}:{books:Book[]}){
    <Text style={muted}>{(storageBytes(state)/1024).toFixed(1)} KB used · Free plan · Stored on this device</Text>
    {([{key:'offline',label:'Offline mode',detail:'Read downloaded chapters without a connection.'},{key:'automatic',label:'Automatic downloads',detail:'Save chapters as you open them, up to the limit.'},{key:'wifi',label:'Wi-Fi only',detail:wifiKnown()?'Automatic downloads use Wi-Fi or Ethernet.':'If connection type is unknown, automatic downloads pause.'}] as const).map(o=><Pressable key={o.key} disabled={busy} accessibilityRole="switch" accessibilityLabel={o.label} aria-checked={prefs[o.key]} accessibilityState={{checked:prefs[o.key]}} onPress={()=>void toggle(o.key)} style={{flexDirection:'row',alignItems:'center',gap:10,paddingVertical:10,borderTopWidth:1,borderTopColor:palette.line}}><View style={{flex:1}}><Text style={title}>{o.label}</Text><Text style={muted}>{o.detail}</Text></View><Text style={{color:palette.green,fontWeight:'700'}}>{prefs[o.key]?'On':'Off'}</Text></Pressable>)}
   </View>
+  {Platform.OS==='web'&&offlineLaunchSupported()&&<View style={card}><Text style={title}>Open Taleo offline after closing</Text><Text style={muted}>Optional device passphrase. Access downloaded chapters for 7 days without signing in. No cloud login token is saved; device storage is not encrypted.</Text>{launch?<><Text style={muted}>Offline launch enabled</Text><Button secondary label="Disable offline launch" onPress={()=>{clearOfflineLaunch(id);setLaunch(false)}}/></>:<><Field label="Choose device passphrase" secureTextEntry value={phrase} onChangeText={setPhrase} maxLength={128} autoCapitalize="none"/><Field label="Confirm device passphrase" secureTextEntry value={confirmPhrase} onChangeText={setConfirmPhrase} maxLength={128} autoCapitalize="none"/><Button label="Enable offline launch" disabled={busy||phrase.length<8||phrase!==confirmPhrase} onPress={()=>void run(async()=>{await enableOfflineLaunch(id,phrase);setPhrase('');setConfirmPhrase('');setLaunch(true)})}/></>}</View>}
   <View style={card}><Text style={title}>Reading progress</Text>
     <Text style={muted}>{entries.length?entries.length+' book(s) with unsynced progress':'No pending progress'}</Text>
     <Button secondary label="Sync now" disabled={busy||prefs.offline} onPress={()=>void run(async()=>{const [s,q]=await Promise.all([syncOfflineProgress(id,token),syncOfflineAnnotations(id,token)]);setMessage(Object.keys(s.pending).length||q.length?'Some changes are still pending.':'Progress and annotations are up to date.');void cloud.refresh()})}/>

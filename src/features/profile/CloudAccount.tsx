@@ -1,10 +1,11 @@
+import {offlineLaunchEnabled} from '../../data/offlineLaunch';
 import { javaMode } from '../../data/javaCloud';
 import { GoogleButton } from './GoogleButton';
 import { ZxcvbnFactory } from '@zxcvbn-ts/core';
 import { dictionary, adjacencyGraphs } from '@zxcvbn-ts/language-common';
 const meter = new ZxcvbnFactory({ dictionary, graphs: adjacencyGraphs, maxLength: 72 });
 import { useState } from 'react';
-import { Text, View } from 'react-native';
+import { Text, View, Platform } from 'react-native';
 import { useApp } from '../../app/AppProvider';
 import { useAppTheme } from '../../shared/design/AppTheme';
 import { Button, Field, row } from '../../shared/design/Controls';
@@ -145,6 +146,7 @@ export function CloudAccount({ open = false, entry }: { open?: boolean; entry?: 
             />
           </View>
           {javaMode&&!reactivate&&!create&&<Button secondary disabled={busy} label="Reactivate a deactivated account" onPress={()=>{setReactivate(true);setCreate(false);setError('')}}/>}
+          {javaMode&&Platform.OS==='web'&&offlineLaunchEnabled()&&<Button secondary label="Open offline library" onPress={()=>window.location.assign(window.location.pathname+'?mode=offline')}/>}
           {!javaMode&&<GoogleButton onToken={(token) => void login(false, token)} onError={setError} />}
           <Text style={[typography.caption, { color: c.muted }]}>
             {javaMode?'This session ends on reload. Sign in to read the live catalog.':'This session ends on reload. You can read without signing in.'}

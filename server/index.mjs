@@ -30,6 +30,7 @@ const mime = {
   '.ttf': 'font/ttf',
   '.woff2': 'font/woff2',
   '.json': 'application/json',
+  '.webmanifest': 'application/manifest+json',
   '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon',
   '.mp4': 'video/mp4',
@@ -65,6 +66,7 @@ createServer((req, res) => {
   const file = assets.get(path === '/' ? '/index.html' : path);
   if (!file) return res.writeHead(404).end();
   res.setHeader('Content-Type', mime[extname(file)] || 'application/octet-stream');
+  if(path==='/service-worker.js'||path==='/app.html'||path==='/manifest.webmanifest')res.setHeader('Cache-Control','no-cache');
   if (extname(file) === '.mp4') {
     const size = statSync(file).size;
     res.setHeader('Accept-Ranges', 'bytes');

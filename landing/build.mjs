@@ -15,3 +15,6 @@ for(const [family,style,filename] of [
 for (const file of ['desktop.jpg','phone.jpg','studio.png','studio-phone.png']) {
   put('docs/'+file,file);
 }
+
+import {buildPwa} from './pwa.mjs';
+buildPwa(out);

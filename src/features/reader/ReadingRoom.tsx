@@ -16,15 +16,18 @@ import { row } from '../../shared/design/Controls';
 import { useAppTheme } from '../../shared/design/AppTheme';
 import { typography } from '../../shared/design/theme';
 
-export function ReadingRoom({ book, close,onPageProgress,onChapterFinished,chapterOptions,activeChapter,onSelectChapter,translationSource,offlineSource=false }: {
+export function ReadingRoom({ book, close,onPageProgress,onChapterFinished,chapterOptions,activeChapter,onSelectChapter,translationSource,offlineSource=false,offlineAccountId }: {
   book: Book; close: () => void;
   onPageProgress?:(chapter:Chapter,offset:number)=>Promise<void>;
   onChapterFinished?:()=>void;
   chapterOptions?:string[];activeChapter?:number;onSelectChapter?:(index:number)=>void;
   offlineSource?:boolean;
+  offlineAccountId?:string;
   translationSource?:{chapterId:string;revision:number};
 }) {
   const { cloud } = useApp();
+  const readingAccount=offlineSource&&offlineAccountId?offlineAccountId:cloud.session?.id;
+  const readingToken=offlineSource?undefined:cloud.session?.token;
   const { colors: base } = useAppTheme();
   const [paper,setPaper]=useState('White');
   const [settings,setSettings]=useState(false);
@@ -51,15 +54,16 @@ export function ReadingRoom({ book, close,onPageProgress,onChapterFinished,chapt
   const [markError,setMarkError]=useState('');
   const [marksReady,setMarksReady]=useState(false);
   const [localAnnotations,setLocalAnnotations]=useState(false);
-  const markKey='@taleo/reader-bookmarks/'+(cloud.session?.id??'local')+'/'+book.id+'/'+(book.chapters?.[0]?.id??'all');
+  const markKey='@taleo/reader-bookmarks/'+(readingAccount??'local')+'/'+book.id+'/'+(book.chapters?.[0]?.id??'all');
   useEffect(()=>{
     let active=true;setMarksReady(false);setMarks([]);setCloudMarks([]);setMarkError('');setLocalAnnotations(false);
-    if(translationSource&&cloud.session){
-      const {id,token}=cloud.session;
+    if(translationSource&&readingAccount){
+      const id=readingAccount,token=readingToken;
       const scope={bookId:book.id,chapterId:translationSource.chapterId,chapterRevision:translationSource.revision};
       async function load(){
         if(offlineSource){const rows=await cachedAnnotations(id,scope);if(active){setCloudMarks(rows);setMarksReady(true);setLocalAnnotations(true)}return}
         try{
+          if(!token)throw Error('Sign in to load cloud annotations.');
           const pending=await syncOfflineAnnotations(id,token);
           const rows=await refreshAnnotations(id,scope,token);
           if(active){setCloudMarks(rows);setMarksReady(true);setLocalAnnotations(pending.some(op=>op.mark.bookId===scope.bookId&&op.mark.chapterId===scope.chapterId&&op.mark.chapterRevision===scope.chapterRevision))}
@@ -71,11 +75,12 @@ export function ReadingRoom({ book, close,onPageProgress,onChapterFinished,chapt
       void load().catch(e=>{if(active)setMarkError(String(e))});return()=>{active=false};
     }
     AsyncStorage.getItem(markKey).then(raw=>{if(active){const v=JSON.parse(raw??'[]');setMarks(Array.isArray(v)?v.filter(n=>Number.isInteger(n)&&n>=0):[]);setMarksReady(true)}}).catch(()=>{if(active)setMarkError('Bookmarks could not load.')});return()=>{active=false};
-  },[markKey,cloud.session?.id,cloud.session?.token,translationSource?.chapterId,translationSource?.revision,annotationReload,offlineSource]);
+  },[markKey,readingAccount,readingToken,translationSource?.chapterId,translationSource?.revision,annotationReload,offlineSource]);
   async function persistDraft(draft:AnnotationDraft){
-    if(!cloud.session)throw Error('Sign in first.');
-    const {id,token}=cloud.session;
+    if(!readingAccount)throw Error('Sign in first.');
+    const id=readingAccount,token=readingToken;
     if(offlineSource||localAnnotations){setCloudMarks(await offlineAdd(id,book.id,draft));return false}
+    if(!token)throw Error('Sign in first.');
     try{
       const v=await javaRequest<CloudAnnotation>('/reader/books/'+book.id+'/annotations',token,'POST',draft);
       const rows=[...cloudMarks.filter(a=>a.id!==v.id),v];setCloudMarks(rows);
@@ -88,14 +93,15 @@ export function ReadingRoom({ book, close,onPageProgress,onChapterFinished,chapt
   async function toggleMark(n:number){
     if(!marksReady||markLock.current)return;markLock.current=true;setMarksReady(false);
     try{
-      if(translationSource&&cloud.session){
+      if(translationSource&&readingAccount){
         const p=pages[n];if(!p)return;
-        const {id,token}=cloud.session;
+        const id=readingAccount,token=readingToken;
         const start=Array.from(p.chapter.body.slice(0,p.start)).length;
         const matches=cloudMarks.filter(v=>v.kind==='bookmark'&&bookmarkPage(v)===n);
         if(matches.length){
           if(offlineSource||localAnnotations)setCloudMarks(await offlineRemove(id,matches));
           else try{
+            if(!token)throw Error('Sign in first.');
             for(const item of matches)await javaRequest('/reader/annotations/'+item.id+'?expectedVersion='+item.version,token,'DELETE');
             const rows=cloudMarks.filter(v=>!matches.some(m=>m.id===v.id));setCloudMarks(rows);
             void cacheAnnotations(id,matches[0]!,rows).catch(()=>{});
@@ -143,8 +149,8 @@ export function ReadingRoom({ book, close,onPageProgress,onChapterFinished,chapt
   const [prefsReady,setPrefsReady]=useState(false);
   const [prefsError,setPrefsError]=useState('');
   const motion=useRef(new Animated.Value(1)).current;
-  const globalPrefKey='@taleo/reading-defaults/'+(cloud.session?.id??'local');
-  const prefKey='@taleo/reading-appearance/'+(cloud.session?.id??'local')+'/'+book.id;
+  const globalPrefKey='@taleo/reading-defaults/'+(readingAccount??'local');
+  const prefKey='@taleo/reading-appearance/'+(readingAccount??'local')+'/'+book.id;
   useEffect(()=>{let active=true;setPrefsReady(false);setPaper('White');setFont('Original');setLine(0);setMargin(8);setSize(19);setTransition('Fade');Promise.all([AsyncStorage.getItem(globalPrefKey),AsyncStorage.getItem(prefKey)]).then(([defaults,raw])=>{if(!active)return;const p={...JSON.parse(defaults??'{}'),...JSON.parse(raw??'{}')};if(['Original','White','Sepia','Lavender','Midnight'].includes(p.paper))setPaper(p.paper);if(['Original','Serif','Sans','Mono'].includes(p.font))setFont(p.font);if([0,1.4,1.8,2.2].includes(p.line))setLine(p.line);if([8,24,40].includes(p.margin))setMargin(p.margin);if(typeof p.size==='number'&&p.size>=15&&p.size<=31)setSize(p.size);if(['None','Fade','Slide'].includes(p.transition))setTransition(p.transition);setPrefsReady(true)}).catch(()=>{if(active)setPrefsError('Appearance preferences could not load.')});return()=>{active=false}},[prefKey,globalPrefKey]);
   useEffect(()=>{if(prefsReady)AsyncStorage.setItem(prefKey,JSON.stringify({paper,font,line,margin,size,transition})).catch(()=>setPrefsError('Appearance preferences could not save.'))},[prefKey,prefsReady,paper,font,line,margin,size,transition]);
   useEffect(()=>{let active=true;AccessibilityInfo.isReduceMotionEnabled().then(v=>{if(active)setReduced(v)}).catch(()=>{});const sub=AccessibilityInfo.addEventListener('reduceMotionChanged',setReduced);return()=>{active=false;sub.remove()}},[]);
@@ -158,12 +164,12 @@ export function ReadingRoom({ book, close,onPageProgress,onChapterFinished,chapt
   const [annotationStatus,setAnnotationStatus]=useState('');
   const [annotationBusy,setAnnotationBusy]=useState(false);
   const [highlights,setHighlights]=useState<Record<string,string>>({});
-  const highlightKey='@taleo/paragraph-colors/'+(cloud.session?.id??'local')+'/'+book.id;
+  const highlightKey='@taleo/paragraph-colors/'+(readingAccount??'local')+'/'+book.id;
   useEffect(()=>{let active=true;setHighlights({});if(translationSource)return;AsyncStorage.getItem(highlightKey).then(raw=>{if(active&&raw)setHighlights(JSON.parse(raw))}).catch(()=>{});return()=>{active=false}},[highlightKey,translationSource?.chapterId]);
   useEffect(()=>{setSelection(null);setNote('');setAnnotationStatus('')},[position]);
   async function saveAnnotation(kind:'Highlights'|'Vocabulary'|'Quotes'|'Notes',color?:string){
     if(!selection||annotationBusy||markLock.current)return;
-    if(!cloud.session){setAnnotationStatus('Sign in to save to your private library.');return}
+    if(!readingAccount){setAnnotationStatus('Sign in to save to your private library.');return}
     markLock.current=true;setAnnotationBusy(true);
     try{
       if(translationSource){
@@ -178,7 +184,7 @@ export function ReadingRoom({ book, close,onPageProgress,onChapterFinished,chapt
         setAnnotationStatus(synced?'Saved privately to '+kind+' in the cloud.':'Saved privately on this device · sync pending.');return;
       }
       const keys={Highlights:'@taleo/highlights',Vocabulary:'@wrivo/vocabulary',Quotes:'@wrivo/quotes',Notes:'@taleo/highlights'};
-      const key=keys[kind]+'-'+cloud.session.id;
+      const key=keys[kind]+'-'+readingAccount;
       const raw=await AsyncStorage.getItem(key);
       const old=JSON.parse(raw??'[]');
       const entry=(kind==='Notes'?'Note: '+note.trim()+' — ':kind==='Vocabulary'?note.trim()+' — ':'')+selection.text+' — '+book.title+' / '+(pages[position]?.title??'Chapter');

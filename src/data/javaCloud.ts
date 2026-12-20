@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import {clearOfflineLaunch,clearOtherOfflineLaunch} from './offlineLaunch';
 import type { Book, Chapter, ServerProgress } from '../shared/types/domain';
 
 const base = process.env.EXPO_PUBLIC_JAVA_API_URL;
@@ -78,7 +79,7 @@ export function useJavaCloud() {
       if(current.current===auth&&id===serial.current){setCurrentShelf(data);setRemote(catalog.map(mapBook));setOffline(false)}
     }catch(e){
       if(current.current===auth&&id===serial.current){
-        if(e instanceof ApiError&&e.status===401){current.current=undefined;++serial.current;setCurrentShelf({});setRemote([]);setSession(undefined);setOffline(false)}
+        if(e instanceof ApiError&&e.status===401){clearOfflineLaunch(auth.id);current.current=undefined;++serial.current;setCurrentShelf({});setRemote([]);setSession(undefined);setOffline(false)}
         else setOffline(true);
       }
     }
@@ -88,11 +89,13 @@ export function useJavaCloud() {
     const loginName=name.trim().toLowerCase();
     const result=await javaRequest<{accountId:string;token:string}>('/auth/'+(reactivate?'reactivate':register?'register':'login'),undefined,'POST',{loginName,password});
     const auth={id:result.accountId,name:loginName,token:result.token};
+    clearOtherOfflineLaunch(auth.id);
     current.current=auth;++serial.current;setCurrentShelf({});setRemote([]);setSession(auth);setOffline(false);
     void refresh();
   }
   async function logout(){
     const auth=current.current;
+    if(auth)clearOfflineLaunch(auth.id);
     current.current=undefined;++serial.current;setSession(undefined);setCurrentShelf({});setRemote([]);setOffline(false);
     if(auth)await javaRequest('/auth/logout',auth.token,'POST').catch(()=>{});
   }
