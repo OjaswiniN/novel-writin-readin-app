@@ -193,10 +193,18 @@ class CommunityGroupController {
         jdbc.update("delete from group_invitations where group_id=? and expires_at<=now()",id);
         if(jdbc.queryForObject("select count(*) from group_invitations where group_id=?",Long.class,id)>=200)
             throw error(HttpStatus.CONFLICT,"Too many pending invitations");
+        UUID invitationId=UUID.randomUUID();
         jdbc.update("""
             insert into group_invitations(id,group_id,account_id,profile_role,expires_at) values (?,?,?,?,now()+interval '7 days')
             on conflict(group_id,account_id,profile_role) do update set expires_at=excluded.expires_at
-            """,UUID.randomUUID(),id,target.account(),target.role());
+            """,invitationId,id,target.account(),target.role());
+        // Only a newly inserted invitation emits a notice; extending one does not spam recipients.
+        jdbc.update("""
+            insert into notifications(account_id,profile_role,category,resource_id,context_id)
+            select i.account_id,i.profile_role,'group_invite',i.id,i.group_id from group_invitations i
+            where i.id=? and coalesce((select in_app from notification_preferences p
+               where p.account_id=i.account_id and p.profile_role=i.profile_role and p.category='group_invite'),true)
+            """,invitationId);
     }
 
     @GetMapping("/invitations")
