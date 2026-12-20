@@ -89,6 +89,7 @@ with sync_playwright() as p:
     expect(page.get_by_label("Write a message",exact=True)).to_have_value("")
     page.get_by_text("Welcome to the community!",exact=True).wait_for()
     assert call("/chat/writer/groups/"+group_id+"/messages",token)[0]["body"]=="Welcome to the community!"
+    assert any(n["category"]=="group_invite" and n["contextId"]==group_id for n in call("/chat/writer/notifications",token))
     page.get_by_role("button",name="Group information",exact=True).click()
     page.get_by_role("button",name="Make admin",exact=True).click()
     page.get_by_role("button",name="Remove admin",exact=True).wait_for()
@@ -110,6 +111,16 @@ with sync_playwright() as p:
     expect(page.get_by_label("Write a message",exact=True)).to_have_value("")
     page.get_by_text("Hello from reader mode.",exact=True).wait_for()
     assert call("/chat/writer/direct/"+direct+"/messages",token)[0]["body"]=="Hello from reader mode."
+    call("/chat/writer/direct/"+direct+"/messages",token,"POST",{"body":"Automatic reply from writer."})
+    # No manual refresh: the foreground chat should pick up the incoming message.
+    page.get_by_text("Automatic reply from writer.",exact=True).wait_for()
+    page.get_by_role("button",name="Close dialog",exact=True).click()
+    page.get_by_text("Alerts",exact=True).click()
+    page.get_by_text("New direct message",exact=True).wait_for()
+    page.get_by_role("button",name="Mark all read",exact=True).click()
+    page.get_by_text("Reader profile · 0 unread",exact=True).wait_for()
+    page.get_by_role("button",name="Notification preferences",exact=True).click()
+    page.get_by_label("Direct messages in-app",exact=True).wait_for()
     assert not errors, errors
     browser.close()
 
@@ -123,4 +134,10 @@ author_comment=next(c for c in comments if c["id"]==seed)
 assert author_comment["likedByMe"] and author_comment["awards"]==1, author_comment
 assert call(root+"/vote",reader_token)=={"votes":1,"votedByMe":True,"anonymous":True}
 assert any(a["award"]=="heart" and a["givenByMe"] for a in call("/social/reader/comments/"+seed+"/awards",reader_token))
-print("Live Java signup, library, chapter reading, progress, anonymous comment, vote, like and award verified.")
+assert call("/chat/reader/notifications/unread-count",reader_token)["count"]==0
+assert any(n["category"]=="direct_message" and n["readAt"] is not None for n in call("/chat/reader/notifications",reader_token))
+assert call("/safety/reader/permissions",reader_token)=={"dmPolicy":"everyone","invitePolicy":"everyone"}
+call("/safety/reader/permissions",reader_token,"PUT",{"dmPolicy":"following","invitePolicy":"nobody"})
+assert call("/safety/reader/permissions",reader_token)=={"dmPolicy":"following","invitePolicy":"nobody"}
+assert call("/safety/writer/permissions",token)=={"dmPolicy":"everyone","invitePolicy":"everyone"}
+print("Live Java reading, discussion, group/DM, notifications, auto-refresh and privacy verified.")
