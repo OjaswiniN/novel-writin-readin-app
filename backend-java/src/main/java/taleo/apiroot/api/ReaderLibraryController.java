@@ -32,11 +32,16 @@ class ReaderLibraryController {
         @NotNull @Min(0) Integer position,@NotNull @Min(0) Long expectedVersion) {}
     record Progress(UUID bookId,UUID chapterId,int chapterRevision,int position,long version,OffsetDateTime updatedAt) {}
     record AnnotationInput(@NotNull UUID chapterId,@NotNull @Min(1) Integer chapterRevision,
-        @NotBlank @Pattern(regexp="bookmark|highlight") String kind,
+        @NotBlank @Pattern(regexp="bookmark|highlight|note|quote|vocabulary") String kind,
         @NotNull @Min(0) Integer startOffset,@NotNull @Min(0) Integer endOffset,
-        @NotNull @Size(max=2000) String note) {}
+        @NotNull @Size(max=2000) String note,@Pattern(regexp="#[0-9A-Fa-f]{6}") String color) {}
+    record AnnotationEdit(@NotNull @Size(max=2000) String note,@NotNull @Min(1) Long expectedVersion) {}
     record Annotation(UUID id,UUID bookId,UUID chapterId,int chapterRevision,String kind,
-        int startOffset,int endOffset,String note,OffsetDateTime createdAt) {}
+        int startOffset,int endOffset,String note,OffsetDateTime createdAt,String color,long version) {}
+    record CollectionItem(UUID id,UUID bookId,UUID chapterId,int chapterRevision,String kind,int startOffset,int endOffset,
+        String note,OffsetDateTime createdAt,String color,long version,String bookTitle,String chapterTitle,String excerpt,boolean available,boolean currentRevision) {}
+    record HistoryItem(UUID bookId,UUID chapterId,int chapterRevision,int position,long version,OffsetDateTime updatedAt,
+        String bookTitle,String chapterTitle,boolean available,boolean currentRevision) {}
     record OfflineQueue(int limit,List<SavedBook> books) {}
 
     @GetMapping("/library")
@@ -176,25 +181,108 @@ class ReaderLibraryController {
     @Transactional
     @ResponseStatus(HttpStatus.CREATED)
     Annotation annotate(@AuthenticationPrincipal UUID owner,@PathVariable UUID book,@Valid @RequestBody AnnotationInput input) {
+        lockAccount(owner);
         int length=publishedLength(book,input.chapterId(),input.chapterRevision());
-        if(input.startOffset()>input.endOffset() || input.endOffset()>length ||
+        if(input.startOffset()>input.endOffset() || input.endOffset()>length || input.endOffset()-input.startOffset()>4000 ||
            (input.kind().equals("bookmark") && !input.startOffset().equals(input.endOffset())) ||
-           (input.kind().equals("highlight") && input.startOffset().equals(input.endOffset())))
-            throw error(HttpStatus.BAD_REQUEST,"Invalid annotation range");
+           (!input.kind().equals("bookmark") && input.startOffset().equals(input.endOffset())) ||
+           (List.of("note","vocabulary").contains(input.kind())&&input.note().isBlank()) ||
+           (input.color()!=null&&!input.kind().equals("highlight")))
+            throw error(HttpStatus.BAD_REQUEST,"Invalid annotation range or details");
+        // Idempotent retries; a highlight can change color without creating another range.
+        var existing=jdbc.query("""
+            select * from reading_annotations where account_id=? and book_id=? and chapter_id=? and chapter_revision=?
+              and kind=? and start_offset=? and end_offset=? and (kind in ('bookmark','highlight') or note=?)
+            order by created_at,id limit 1
+            """,ReaderLibraryController::mapAnnotation,owner,book,input.chapterId(),input.chapterRevision(),input.kind(),input.startOffset(),input.endOffset(),input.note());
+        if(!existing.isEmpty()){
+            Annotation same=existing.getFirst();
+            if(input.kind().equals("highlight")&&input.color()!=null&&!input.color().equals(same.color())){
+                jdbc.update("update reading_annotations set color=?,version=version+1 where id=?",input.color(),same.id());
+                return one(jdbc.query("select * from reading_annotations where id=?",ReaderLibraryController::mapAnnotation,same.id()));
+            }
+            return same;
+        }
+        if(jdbc.queryForObject("select count(*) from reading_annotations where account_id=? and book_id=? and chapter_id=? and chapter_revision=?",Long.class,
+            owner,book,input.chapterId(),input.chapterRevision())>=1000)throw error(HttpStatus.CONFLICT,"Chapter annotation limit reached");
         UUID id=UUID.randomUUID();
         jdbc.update("""
-            insert into reading_annotations(id,account_id,book_id,chapter_id,chapter_revision,kind,start_offset,end_offset,note)
-            values (?,?,?,?,?,?,?,?,?)
-            """,id,owner,book,input.chapterId(),input.chapterRevision(),input.kind(),input.startOffset(),input.endOffset(),input.note());
+            insert into reading_annotations(id,account_id,book_id,chapter_id,chapter_revision,kind,start_offset,end_offset,note,color)
+            values (?,?,?,?,?,?,?,?,?,?)
+            """,id,owner,book,input.chapterId(),input.chapterRevision(),input.kind(),input.startOffset(),input.endOffset(),input.note(),input.color());
         return one(jdbc.query("select * from reading_annotations where id=?",ReaderLibraryController::mapAnnotation,id));
     }
 
     @GetMapping("/books/{book}/annotations")
     List<Annotation> annotations(@AuthenticationPrincipal UUID owner,@PathVariable UUID book,
+        @RequestParam(required=false) UUID chapterId,@RequestParam(required=false) @Min(1) Integer revision,
         @RequestParam(required=false) UUID after,@RequestParam(defaultValue="30") @Min(1) @Max(100) int limit) {
+        if((chapterId==null)!=(revision==null))throw error(HttpStatus.BAD_REQUEST,"Provide both chapter and revision");
         String sql="select * from reading_annotations where account_id=? and book_id=?";
-        return after==null ? jdbc.query(sql+" order by id limit ?",ReaderLibraryController::mapAnnotation,owner,book,limit) :
-            jdbc.query(sql+" and id>? order by id limit ?",ReaderLibraryController::mapAnnotation,owner,book,after,limit);
+        var args=new java.util.ArrayList<Object>(List.of(owner,book));
+        if(chapterId!=null){sql+=" and chapter_id=? and chapter_revision=?";args.add(chapterId);args.add(revision);}
+        if(after!=null){sql+=" and id>?";args.add(after);}
+        args.add(limit);
+        return jdbc.query(sql+" order by id limit ?",ReaderLibraryController::mapAnnotation,args.toArray());
+    }
+
+    @GetMapping("/annotations")
+    List<CollectionItem> collection(@AuthenticationPrincipal UUID owner,
+        @RequestParam(required=false) @Pattern(regexp="bookmark|highlight|note|quote|vocabulary") String kind,
+        @RequestParam(required=false) OffsetDateTime before,@RequestParam(required=false) UUID beforeId,
+        @RequestParam(defaultValue="30") @Min(1) @Max(100) int limit) {
+        if((before==null)!=(beforeId==null))throw error(HttpStatus.BAD_REQUEST,"Provide both cursor fields");
+        // No arbitrary chapter content: only the owner's saved range, bounded to 4000 code points.
+        String sql="""
+            select n.*,case when b.status='published' and ac.status='active' then b.title end as book_title,
+                case when b.status='published' and ac.status='active' and c.published_revision is not null then r.title end as chapter_title,
+                case when b.status='published' and ac.status='active' and c.published_revision is not null and n.kind<>'bookmark'
+                    then substring(r.body from n.start_offset+1 for least(n.end_offset-n.start_offset,4000)) end as excerpt,
+                (b.status='published' and ac.status='active' and c.published_revision is not null) as available,
+                coalesce(c.published_revision=n.chapter_revision,false) as current_revision
+            from reading_annotations n join books b on b.id=n.book_id join accounts ac on ac.id=b.author_id
+            join chapters c on c.id=n.chapter_id join chapter_revisions r on r.chapter_id=n.chapter_id and r.revision=n.chapter_revision
+            where n.account_id=?
+            """;
+        var args=new java.util.ArrayList<Object>();args.add(owner);
+        if(kind!=null){sql+=" and n.kind=?";args.add(kind);}
+        if(before!=null){sql+=" and (n.created_at,n.id)<(?,?)";args.add(before);args.add(beforeId);}
+        args.add(limit);
+        return jdbc.query(sql+" order by n.created_at desc,n.id desc limit ?",(rs,n)->new CollectionItem(
+            rs.getObject("id",UUID.class),rs.getObject("book_id",UUID.class),rs.getObject("chapter_id",UUID.class),
+            rs.getInt("chapter_revision"),rs.getString("kind"),rs.getInt("start_offset"),rs.getInt("end_offset"),rs.getString("note"),
+            rs.getObject("created_at",OffsetDateTime.class),rs.getString("color"),rs.getLong("version"),rs.getString("book_title"),
+            rs.getString("chapter_title"),rs.getString("excerpt"),rs.getBoolean("available"),rs.getBoolean("current_revision")),args.toArray());
+    }
+
+    @PutMapping("/annotations/{id}")
+    @Transactional
+    Annotation editAnnotation(@AuthenticationPrincipal UUID owner,@PathVariable UUID id,@Valid @RequestBody AnnotationEdit input){
+        Annotation annotation=one(jdbc.query("select * from reading_annotations where account_id=? and id=? for update",ReaderLibraryController::mapAnnotation,owner,id));
+        if(annotation.version()!=input.expectedVersion())throw error(HttpStatus.CONFLICT,"Annotation changed; refresh before editing");
+        if(List.of("note","vocabulary").contains(annotation.kind())&&input.note().isBlank())throw error(HttpStatus.BAD_REQUEST,"Note cannot be empty");
+        jdbc.update("update reading_annotations set note=?,version=version+1 where account_id=? and id=?",input.note(),owner,id);
+        return one(jdbc.query("select * from reading_annotations where account_id=? and id=?",ReaderLibraryController::mapAnnotation,owner,id));
+    }
+
+    @GetMapping("/history/details")
+    List<HistoryItem> historyDetails(@AuthenticationPrincipal UUID owner,@RequestParam(required=false) OffsetDateTime before,
+        @RequestParam(required=false) UUID beforeBook,@RequestParam(defaultValue="30") @Min(1) @Max(100) int limit){
+        if((before==null)!=(beforeBook==null))throw error(HttpStatus.BAD_REQUEST,"Provide both history cursor fields");
+        String sql="""
+            select p.*,case when b.status='published' and a.status='active' then b.title end as book_title,
+                case when b.status='published' and a.status='active' and c.published_revision is not null then r.title end as chapter_title,
+                (b.status='published' and a.status='active' and c.published_revision is not null) as available,
+                coalesce(c.published_revision=p.chapter_revision,false) as current_revision
+            from reading_progress p join books b on b.id=p.book_id join accounts a on a.id=b.author_id
+            join chapters c on c.id=p.chapter_id join chapter_revisions r on r.chapter_id=p.chapter_id and r.revision=p.chapter_revision
+            where p.account_id=?
+            """;
+        var mapper=(org.springframework.jdbc.core.RowMapper<HistoryItem>)(rs,n)->new HistoryItem(rs.getObject("book_id",UUID.class),
+            rs.getObject("chapter_id",UUID.class),rs.getInt("chapter_revision"),rs.getInt("position"),rs.getLong("version"),
+            rs.getObject("updated_at",OffsetDateTime.class),rs.getString("book_title"),rs.getString("chapter_title"),rs.getBoolean("available"),rs.getBoolean("current_revision"));
+        return before==null?jdbc.query(sql+" order by p.updated_at desc,p.book_id desc limit ?",mapper,owner,limit):
+            jdbc.query(sql+" and (p.updated_at,p.book_id)<(?,?) order by p.updated_at desc,p.book_id desc limit ?",mapper,owner,before,beforeBook,limit);
     }
 
     @DeleteMapping("/annotations/{id}")
@@ -269,7 +357,7 @@ class ReaderLibraryController {
     private static Annotation mapAnnotation(java.sql.ResultSet rs,int n) throws java.sql.SQLException {
         return new Annotation(rs.getObject("id",UUID.class),rs.getObject("book_id",UUID.class),rs.getObject("chapter_id",UUID.class),
             rs.getInt("chapter_revision"),rs.getString("kind"),rs.getInt("start_offset"),rs.getInt("end_offset"),
-            rs.getString("note"),rs.getObject("created_at",OffsetDateTime.class));
+            rs.getString("note"),rs.getObject("created_at",OffsetDateTime.class),rs.getString("color"),rs.getLong("version"));
     }
     private static <T> T one(List<T> rows) {
         if(rows.isEmpty()) throw error(HttpStatus.NOT_FOUND,"Not found");

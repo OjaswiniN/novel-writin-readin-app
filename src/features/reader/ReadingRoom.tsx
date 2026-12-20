@@ -1,5 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import {javaRequest} from '../../data/javaCloud';
+import {chapterAnnotations,type CloudAnnotation,type AnnotationKind} from '../../data/readerCollections';
 import { paragraphs } from '../writer/paragraphs';
 import {ChapterTranslationView} from './ChapterTranslationView';
 import { LiveCommentPanel, paragraphRange } from './LiveCommentPanel';
@@ -40,12 +42,30 @@ export function ReadingRoom({ book, close,onPageProgress,onChapterFinished,chapt
   const [focus,setFocus]=useState(false);
   const [query,setQuery]=useState('');
   const [tool,setTool]=useState('Search');
-  const [marks,setMarks]=useState<number[]>([]);
+  const [localMarks,setMarks]=useState<number[]>([]);
+  const [cloudMarks,setCloudMarks]=useState<CloudAnnotation[]>([]);
+  const [annotationReload,setAnnotationReload]=useState(0);
+  const markLock=useRef(false);
   const [markError,setMarkError]=useState('');
   const [marksReady,setMarksReady]=useState(false);
   const markKey='@taleo/reader-bookmarks/'+(cloud.session?.id??'local')+'/'+book.id+'/'+(book.chapters?.[0]?.id??'all');
-  useEffect(()=>{let active=true;setMarksReady(false);setMarks([]);AsyncStorage.getItem(markKey).then(raw=>{if(active){const v=JSON.parse(raw??'[]');setMarks(Array.isArray(v)?v.filter(n=>Number.isInteger(n)&&n>=0):[]);setMarksReady(true)}}).catch(()=>{if(active)setMarkError('Bookmarks could not load.')});return()=>{active=false}},[markKey]);
-  async function toggleMark(n:number){if(!marksReady)return;const next=marks.includes(n)?marks.filter(x=>x!==n):[...marks,n];setMarksReady(false);try{await AsyncStorage.setItem(markKey,JSON.stringify(next));setMarks(next);setMarkError('')}catch{setMarkError('Bookmark could not save.')}finally{setMarksReady(true)}}
+  useEffect(()=>{let active=true;setMarksReady(false);setMarks([]);setCloudMarks([]);setMarkError('');if(translationSource&&cloud.session?.token){
+    chapterAnnotations(book.id,translationSource.chapterId,translationSource.revision,cloud.session.token).then(rows=>{if(active){setCloudMarks(rows);setMarksReady(true)}}).catch(e=>{if(active)setMarkError(String(e))});return()=>{active=false}}
+    AsyncStorage.getItem(markKey).then(raw=>{if(active){const v=JSON.parse(raw??'[]');setMarks(Array.isArray(v)?v.filter(n=>Number.isInteger(n)&&n>=0):[]);setMarksReady(true)}}).catch(()=>{if(active)setMarkError('Bookmarks could not load.')});return()=>{active=false}},[markKey,cloud.session?.token,translationSource?.chapterId,translationSource?.revision,annotationReload]);
+  async function toggleMark(n:number){
+    if(!marksReady||markLock.current)return;markLock.current=true;setMarksReady(false);
+    try{
+      if(translationSource&&cloud.session?.token){
+        const p=pages[n];if(!p)return;
+        const start=Array.from(p.chapter.body.slice(0,p.start)).length;
+        const matches=cloudMarks.filter(v=>v.kind==='bookmark'&&bookmarkPage(v)===n);
+        if(matches.length){for(const item of matches)await javaRequest('/reader/annotations/'+item.id,cloud.session.token,'DELETE');setCloudMarks(old=>old.filter(v=>!matches.some(m=>m.id===v.id)))}
+        else{const v=await javaRequest<CloudAnnotation>('/reader/books/'+book.id+'/annotations',cloud.session.token,'POST',{chapterId:translationSource.chapterId,chapterRevision:translationSource.revision,kind:'bookmark',startOffset:start,endOffset:start,note:''});setCloudMarks(old=>[...old.filter(a=>a.id!==v.id),v])}
+      }else{const next=localMarks.includes(n)?localMarks.filter(x=>x!==n):[...localMarks,n];await AsyncStorage.setItem(markKey,JSON.stringify(next));setMarks(next)}
+      setMarkError('');
+    }catch(e){setMarkError(e instanceof Error?e.message:'Bookmark could not save.');if(translationSource)setAnnotationReload(v=>v+1)}
+    finally{markLock.current=false;setMarksReady(true)}
+  }
   const pages = (
     book.chapters?.length ? book.chapters : [{ title: book.title, body: book.description }]
   ).flatMap((chapter, i) => {
@@ -57,6 +77,11 @@ export function ReadingRoom({ book, close,onPageProgress,onChapterFinished,chapt
       return { title: chapter.title, body, chapter: chapter as Chapter, start };
     });
   });
+  function bookmarkPage(annotation:CloudAnnotation){
+    const index=pages.findIndex(p=>{const start=Array.from(p.chapter.body.slice(0,p.start)).length;const end=start+Array.from(p.body).length;return annotation.startOffset>=start&&annotation.startOffset<end});
+    return index>=0?index:Math.max(0,pages.length-1);
+  }
+  const marks=translationSource?Array.from(new Set(cloudMarks.filter(v=>v.kind==='bookmark').map(bookmarkPage))):localMarks;
   const [position, setPosition] = useState(Math.min(book.position ?? 0, pages.length - 1));
   const [size, setSize] = useState(19);
   const scrollRef=useRef<ComponentRef<typeof ScrollView>>(null);
@@ -91,13 +116,25 @@ export function ReadingRoom({ book, close,onPageProgress,onChapterFinished,chapt
   const [annotationBusy,setAnnotationBusy]=useState(false);
   const [highlights,setHighlights]=useState<Record<string,string>>({});
   const highlightKey='@taleo/paragraph-colors/'+(cloud.session?.id??'local')+'/'+book.id;
-  useEffect(()=>{let active=true;setHighlights({});AsyncStorage.getItem(highlightKey).then(raw=>{if(active&&raw)setHighlights(JSON.parse(raw))}).catch(()=>{});return()=>{active=false}},[highlightKey]);
+  useEffect(()=>{let active=true;setHighlights({});if(translationSource)return;AsyncStorage.getItem(highlightKey).then(raw=>{if(active&&raw)setHighlights(JSON.parse(raw))}).catch(()=>{});return()=>{active=false}},[highlightKey,translationSource?.chapterId]);
   useEffect(()=>{setSelection(null);setNote('');setAnnotationStatus('')},[position]);
   async function saveAnnotation(kind:'Highlights'|'Vocabulary'|'Quotes'|'Notes',color?:string){
-    if(!selection||annotationBusy)return;
+    if(!selection||annotationBusy||markLock.current)return;
     if(!cloud.session){setAnnotationStatus('Sign in to save to your private library.');return}
     setAnnotationBusy(true);
     try{
+      if(translationSource){
+        if(!marksReady){setAnnotationStatus('Cloud collections are still loading. Retry if needed.');return}
+        const range=paragraphRange(page.chapter.body,page.start,page.body,selection.index);
+        if(!range||range.startOffset===range.endOffset){setAnnotationStatus('Select a nonempty paragraph.');return}
+        const kinds:Record<typeof kind,AnnotationKind>={Highlights:'highlight',Vocabulary:'vocabulary',Quotes:'quote',Notes:'note'};
+        const saved=await javaRequest<CloudAnnotation>('/reader/books/'+book.id+'/annotations',cloud.session.token,'POST',{
+          chapterId:translationSource.chapterId,chapterRevision:translationSource.revision,kind:kinds[kind],
+          startOffset:range.startOffset,endOffset:Math.min(range.endOffset,range.startOffset+4000),
+          note:kind==='Notes'||kind==='Vocabulary'?note.trim():'',...(color?{color}:{})});
+        setCloudMarks(old=>[...old.filter(v=>v.id!==saved.id),saved]);
+        setAnnotationStatus('Saved privately to '+kind+' in the cloud.');return;
+      }
       const keys={Highlights:'@taleo/highlights',Vocabulary:'@wrivo/vocabulary',Quotes:'@wrivo/quotes',Notes:'@taleo/highlights'};
       const key=keys[kind]+'-'+cloud.session.id;
       const raw=await AsyncStorage.getItem(key);
@@ -109,6 +146,12 @@ export function ReadingRoom({ book, close,onPageProgress,onChapterFinished,chapt
     }catch{setAnnotationStatus('Could not save. Please retry.')}finally{setAnnotationBusy(false)}
   }
   const page = pages[position] ?? pages[0]!;
+  function paragraphHighlight(index:number){
+    if(!translationSource)return highlights[position+':'+index];
+    const range=paragraphRange(page.chapter.body,page.start,page.body,index);
+    if(!range)return undefined;
+    return cloudMarks.find(v=>v.kind==='highlight'&&v.startOffset<range.endOffset&&v.endOffset>range.startOffset)?.color??(cloudMarks.some(v=>v.kind==='highlight'&&v.startOffset<range.endOffset&&v.endOffset>range.startOffset)?'#F6E3A0':undefined);
+  }
   const chapterStart=pages.reduce((start,p,i)=>i<=position&&p.start===0?i:start,0);
   const track = cloud.session && /^(sample|public|story)-/.test(book.id);
   async function go(next: number, exit = false, finish = false) {
@@ -153,7 +196,7 @@ export function ReadingRoom({ book, close,onPageProgress,onChapterFinished,chapt
             <ReaderButton secondary label="Aa" onPress={()=>{setSettings(!settings);setSettingSection('');setContents(false);setTools(false)}}/>
             <Pressable accessibilityRole="button" accessibilityLabel="More reading options" onPress={()=>{setTools(!tools);setTool('Menu');setSettings(false);setContents(false)}} style={{padding:8}}><Ionicons name="ellipsis-horizontal" size={22} color={c.ink}/></Pressable>
           </View>}
-          {!!markError&&<Text style={{color:c.ink}}>{markError}</Text>}
+          {!!markError&&<View style={{gap:4}}><Text style={{color:c.ink}}>{markError}</Text>{translationSource&&<ReaderButton secondary label="Reload private annotations" onPress={()=>setAnnotationReload(v=>v+1)}/>}</View>}
           {tools&&!focus&&<View style={{padding:12,borderRadius:12,borderWidth:1,borderColor:c.border,gap:8}}>
             <View style={{flexDirection:'row',flexWrap:'wrap',gap:4}}>{(tool==='Menu'?['Search','Bookmarks','Ask the book','Translate','Recap','Characters','Listen','Focus','Offline reading','Chapter comments']:['Menu']).map(t=><ReaderButton key={t} secondary label={t} onPress={()=>{if(t==='Translate'&&translationSource){setTranslationOpen(true);setTools(false);setAutoScroll(false);setSelection(null)}else if(t==='Focus'){setFocus(true);setTools(false)}else if(t==='Chapter comments'){setCommentTarget({chapter:chapterStart});setTools(false);setAutoScroll(false)}else setTool(t)}}/>)}</View>
             {tool==='Menu'?null:tool==='Search'?<><TextInput value={query} onChangeText={setQuery} placeholder="Find in book" placeholderTextColor={c.muted} style={{color:c.ink,borderWidth:1,borderColor:c.border,padding:10,borderRadius:8}}/><ScrollView style={{maxHeight:140}}>{query.trim().length>1&&pages.map((p,i)=>p.body.toLowerCase().includes(query.trim().toLowerCase())?<ReaderButton key={i} secondary label={p.title+' · Page '+(i+1)} onPress={()=>{setTools(false);void go(i)}}/>:null)}</ScrollView></>:tool==='Bookmarks'?<ScrollView style={{maxHeight:140}}>{marks.length?marks.filter(n=>Number.isInteger(n)&&n>=0&&n<pages.length).map(n=><ReaderButton key={n} secondary label={(pages[n]?.title??'Chapter')+' · Page '+(n+1)} onPress={()=>{setTools(false);void go(n)}}/>):<Text style={{color:c.muted}}>No bookmarks yet.</Text>}</ScrollView>:<><Text style={{color:c.ink,fontWeight:'600'}}>{tool}</Text><Text style={{color:c.muted}}>{tool==='Ask the book'?'Planned: answers limited to your reading position.':tool==='Transitions'?'Planned: page curl, slide, fade and continuous scroll.':tool==='Characters'?'Planned: spoiler-free character directory.':tool==='Recap'?'Planned: recap of previously read chapters.':'This service is not connected yet.'}</Text></>}
@@ -180,7 +223,7 @@ export function ReadingRoom({ book, close,onPageProgress,onChapterFinished,chapt
             <View style={[row,{justifyContent:'space-between'}]}><Text style={{color:c.ink,fontWeight:'600'}}>Paragraph tools</Text><ReaderButton secondary label="Close" onPress={()=>setSelection(null)}/></View>
             <Text numberOfLines={2} style={{color:c.muted}}>{selection.text}</Text>
             <View style={{flexDirection:'row',gap:12}}>{['#F6E3A0','#E9B8CD','#C8DDB6','#C9B8E8','#B8DCE8'].map(color=><Pressable key={color} accessibilityLabel={'Highlight '+color} disabled={annotationBusy} onPress={()=>void saveAnnotation('Highlights',color)} style={{width:30,height:30,borderRadius:15,backgroundColor:color,borderWidth:1,borderColor:c.border}}/>)}</View>
-            <TextInput value={note} onChangeText={setNote} placeholder="Private note or vocabulary word" placeholderTextColor={c.muted} style={{color:c.ink,borderColor:c.border,borderWidth:1,borderRadius:8,padding:8}}/>
+            <TextInput accessibilityLabel="Private note or vocabulary word" maxLength={2000} value={note} onChangeText={setNote} placeholder="Private note or vocabulary word" placeholderTextColor={c.muted} style={{color:c.ink,borderColor:c.border,borderWidth:1,borderRadius:8,padding:8}}/>
             <View style={{flexDirection:'row',flexWrap:'wrap'}}><ReaderButton secondary disabled={annotationBusy} label="Save quote" onPress={()=>void saveAnnotation('Quotes')}/><ReaderButton secondary disabled={annotationBusy||!note.trim()} label="Save note" onPress={()=>void saveAnnotation('Notes')}/><ReaderButton secondary disabled={annotationBusy||!note.trim()} label="Save vocabulary" onPress={()=>void saveAnnotation('Vocabulary')}/></View>
             <ReaderButton secondary disabled={!selection.text.trim()} label="Paragraph comments" onPress={()=>{setCommentTarget({chapter:chapterStart,paragraph:page.start+':'+selection.index});setSelection(null);setAutoScroll(false)}}/>
             {!!annotationStatus&&<Text style={{color:c.muted}}>{annotationStatus}</Text>}
@@ -207,7 +250,7 @@ export function ReadingRoom({ book, close,onPageProgress,onChapterFinished,chapt
                   onLongPress={()=>{if(!focus){setSelection({index:i,text:runs.map(r=>r.text).join('')});setNote('');setAnnotationStatus('')}}}
                   style={{
                     flex:1,
-                    backgroundColor:highlights[position+':'+i]??'transparent',
+                    backgroundColor:paragraphHighlight(i)??'transparent',
                     fontFamily:
                       font==='Serif'?'serif':font==='Sans'?'Manrope_400Regular':font==='Mono'?'monospace':page.chapter.font === 'Manrope'
                         ? 'Manrope_400Regular'
@@ -218,7 +261,7 @@ export function ReadingRoom({ book, close,onPageProgress,onChapterFinished,chapt
                             : 'PlayfairDisplay_500Medium',
                     fontSize: style.header ? size * 1.4 : size,
                     lineHeight: size * (line || page.chapter.spacing || 1.8),
-                    color: highlights[position+':'+i]?'#30213F':c.ink,
+                    color: paragraphHighlight(i)?'#30213F':c.ink,
                     textAlign:
                       style.align === 'center' ? 'center' : style.align === 'right' ? 'right' : 'left',
                     fontWeight: style.header ? 'bold' : 'normal',

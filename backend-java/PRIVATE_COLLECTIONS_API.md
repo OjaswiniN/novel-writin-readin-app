@@ -1,0 +1,10 @@
+# Private reading collections
+All routes require bearer authentication and are owner-scoped. No author/public profile access.
+
+- POST /api/v1/reader/books/{book}/annotations: chapterId, chapterRevision, kind (bookmark/highlight/note/quote/vocabulary), startOffset/endOffset in Unicode code points, note (max 2000), optional #RRGGBB highlight color. Positive ranges max 4000; bookmark has equal offsets; note/vocabulary require text. Source must be current published revision. Identical bookmarks/highlights and identical text entries are deduplicated under account lock. Up to 1000 entries per chapter revision.
+- GET /api/v1/reader/books/{book}/annotations?chapterId=&revision=&after=&limit=: optional chapter/revision pair, UUID keyset paging. Used by live reader. Existing annotation API remains compatible with original highlight/bookmark input.
+- GET /api/v1/reader/annotations?kind=&before=&beforeId=&limit=: private cross-book collection with bounded saved excerpt, book/chapter titles and revision availability. Unavailable stories do not return source excerpts. Earlier published revision records remain attached to the original saved range; opening a changed chapter starts its current revision from the beginning.
+- PUT /api/v1/reader/annotations/{id}: note, expectedVersion; conflicts return 409.
+- DELETE /api/v1/reader/annotations/{id}: owner-only removal.
+- GET /api/v1/reader/history/details?before=&beforeBook=&limit=: history for all books with recorded progress, whether saved or not, with availability and chapter metadata. DELETE /reader/history/{book} and /reader/history clear progress only, not annotations or library. Associated per-book audience events are removed as before.
+- Live reader saves bookmarks, paragraph highlights/notes/quotes/vocabulary to the account. Existing on-device entries are not automatically migrated. Device-only preview remains unchanged; freeform library notes and public collections are not implemented by this API. No offline mutation queue; online sync required.

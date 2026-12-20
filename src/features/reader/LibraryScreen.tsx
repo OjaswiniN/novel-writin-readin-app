@@ -1,3 +1,5 @@
+import {javaMode} from '../../data/javaCloud';
+import {CloudReadingHistory,CloudReadingCollection,collectionKinds} from './CloudReadingCollections';
 import { LocalPdf } from './LocalPdf';
 import { CloudAccount } from '../profile/CloudAccount';
 import { StoryDetails } from './ReaderStoryPreview';
@@ -14,9 +16,9 @@ import { librarySortOptions, sortLibraryBooks, type LibrarySort } from './librar
 import { ReaderSearchField } from './ReaderSearchField';
 import { createThemedStyles, useAppTheme } from '../../shared/design/AppTheme';
 
-const tabs = ['Books', 'History', 'Lists', 'Vocabulary', 'Quotes', 'Highlights', 'Downloads', 'Personal books'] as const;
+const tabs = ['Books', 'History', 'Lists', 'Vocabulary', 'Quotes', 'Highlights', 'Bookmarks', 'Notes', 'Downloads', 'Personal books'] as const;
 type Tab = (typeof tabs)[number];
-type NoteTab = Exclude<Tab, 'Books' | 'History' | 'Downloads' | 'Personal books'>;
+type NoteTab = keyof typeof notes;
 type IconName = keyof typeof Ionicons.glyphMap;
 
 const notes = {
@@ -102,7 +104,7 @@ export function LibraryScreen() {
                 showsHorizontalScrollIndicator={false}
                 contentContainerStyle={styles.tabs}
               >
-                {tabs.map((item) => (
+                {tabs.filter(t=>javaMode||!['Bookmarks','Notes'].includes(t)).map((item) => (
                   <Pressable
                     key={item}
                     accessibilityRole="button"
@@ -274,15 +276,17 @@ export function LibraryScreen() {
                   <LocalPdf />
                   <Text style={styles.count}>Persistent imports, EPUB, TXT and mobile file import are not available yet.</Text>
                 </View>
-              ) : tab === 'History' ? (
+              ) : tab === 'History' && javaMode ? <CloudReadingHistory/> : tab === 'History' ? (
                 <View style={styles.noteList}>
                   <Text style={styles.count}>Private · reading progress from saved books</Text>
                   {library.filter(b=>(b.position??0)>0).map(book=><BookCard key={book.id} book={book} onOpen={()=>setPreview(book.id)}/>)}
                   {!library.some(b=>(b.position??0)>0)&&<LibraryEmpty icon="time-outline" text="No saved books with reading progress yet."/>}
                   <Text style={styles.count}>Unsaved story history is not connected yet.</Text>
                 </View>
+              ) : javaMode&&tab in collectionKinds ? (
+                <CloudReadingCollection key={tab} kind={collectionKinds[tab as keyof typeof collectionKinds]}/>
               ) : (
-                <LibraryNotes key={tab} tab={tab} />
+                <LibraryNotes key={tab} tab={tab as NoteTab} />
               )}
             </>
           )}

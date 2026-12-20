@@ -13,7 +13,7 @@ function pageIndex(body:string,point:number){
   for(let i=0;i<parts.length;i++){offset+=Array.from(parts[i]??'').length;if(point<offset)return i}
   return Math.max(0,parts.length-1);
 }
-export function LiveReadingRoom({book,close}:{book:Book;close:()=>void}){
+export function LiveReadingRoom({book,close,initialAnchor}:{book:Book;close:()=>void;initialAnchor?:{chapterId:string;revision:number;offset:number}}){
   const {cloud}=useApp();
   const {colors}=useAppTheme();
   const token=cloud.session?.token;
@@ -23,6 +23,7 @@ export function LiveReadingRoom({book,close}:{book:Book;close:()=>void}){
   const [error,setError]=useState('');
   const [retry,setRetry]=useState(0);
   const progress=useRef<ServerProgress|undefined>(undefined);
+  const anchor=useRef(initialAnchor);
   useEffect(()=>{
     let active=true;setError('');setItems([]);setChapter(undefined);setIndex(-1);progress.current=undefined;
     if(!token){setError('Sign in to read this book.');return;}
@@ -31,7 +32,7 @@ export function LiveReadingRoom({book,close}:{book:Book;close:()=>void}){
         if(!active)return;
         progress.current=p;setItems(rows);
         if(!rows.length){setError('No published chapters.');return;}
-        setIndex(Math.max(0,rows.findIndex(x=>x.id===p?.chapterId)));
+        setIndex(Math.max(0,rows.findIndex(x=>x.id===(anchor.current?.chapterId??p?.chapterId))));
       }).catch(e=>{if(active)setError(String(e))});
     return()=>{active=false};
   },[book.id,token,retry]);
@@ -56,12 +57,13 @@ export function LiveReadingRoom({book,close}:{book:Book;close:()=>void}){
   const exit=()=>{void cloud.refresh();close()};
   if(chapter&&item&&chapter.id===item.id&&!error){
     const p=progress.current;
-    const position=p?.chapterId===chapter.id&&p.chapterRevision===chapter.revision?pageIndex(chapter.body,p.position):0;
+    const initial=anchor.current;
+    const position=initial?.chapterId===chapter.id ? (initial.revision===chapter.revision?pageIndex(chapter.body,initial.offset):0) : p?.chapterId===chapter.id&&p.chapterRevision===chapter.revision?pageIndex(chapter.body,p.position):0;
     return <ReadingRoom key={chapter.id+'/'+chapter.revision} book={{...book,chapters:[chapter],position}}
       close={exit} translationSource={{chapterId:chapter.id,revision:chapter.revision}} onPageProgress={(_chapter,offset)=>save(chapter,offset)}
       chapterOptions={items.map(i=>i.title)} activeChapter={index}
-      onSelectChapter={setIndex}
-      onChapterFinished={index<items.length-1?()=>setIndex(index+1):undefined}/>;
+      onSelectChapter={i=>{anchor.current=undefined;setIndex(i)}}
+      onChapterFinished={index<items.length-1?()=>{anchor.current=undefined;setIndex(index+1)}:undefined}/>;
   }
   return <Modal onRequestClose={exit}><View style={{flex:1,alignItems:'center',justifyContent:'center',gap:16,padding:24,backgroundColor:colors.background}}>
     {error?<><Text accessibilityRole="alert" style={{color:colors.ink}}>{error}</Text><Button label="Retry" onPress={()=>setRetry(x=>x+1)}/></>:<ActivityIndicator color={colors.accent}/>}

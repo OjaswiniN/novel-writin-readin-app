@@ -71,6 +71,9 @@ with sync_playwright() as p:
     page.get_by_text("पहला पन्ना पढ़ने के लिए उपलब्ध है।",exact=True).wait_for()
     page.get_by_role("button",name="Back to original",exact=True).click()
     page.get_by_text("The first page is live.",exact=True).wait_for()
+    bookmark=page.get_by_role("button",name="Bookmark page",exact=True)
+    bookmark.click()
+    expect(bookmark).to_have_attribute("aria-selected","true")
     page.get_by_role("button",name="Chapter comments",exact=True).last.click()
     page.get_by_label("Reader display name",exact=True).fill("Live reader")
     page.get_by_label("Reader username",exact=True).fill(reader)
@@ -96,6 +99,13 @@ with sync_playwright() as p:
     page.get_by_text("Read now",exact=True).last.wait_for()
     submit_report(page,"Report story","Test story report")
     page.get_by_role("button",name="Close story details",exact=True).click()
+    page.get_by_text("Library",exact=True).click()
+    page.get_by_role("button",name="Bookmarks",exact=True).click()
+    page.get_by_text("Private bookmarks",exact=True).wait_for()
+    page.get_by_role("button",name="Open saved passage",exact=True).wait_for()
+    page.get_by_role("button",name="History",exact=True).click()
+    page.get_by_text("Private reading history",exact=True).wait_for()
+    page.get_by_role("button",name="Continue reading",exact=True).wait_for()
     page.get_by_text("Explore",exact=True).click()
     page.get_by_role("button",name="Browse stories tagged mystery",exact=True).click()
     page.get_by_role("button",name="Trending",exact=True).click()
@@ -226,6 +236,7 @@ reader_token=call("/auth/login",method="POST",body={"loginName":reader,"password
 activity=call("/reader/activity",reader_token)
 assert activity["settings"]["weeklyGoalDays"]==3 and activity["streak"]["totalDays"]>=1 and activity["booksWithProgress"]>=1, activity
 assert call("/reader/discovery/preferences",reader_token)["tags"]==["mystery"]
+assert any(x["bookId"]==book and x["chapterId"]==first_chapter for x in call("/reader/annotations?kind=bookmark",reader_token))
 assert any(b["bookId"]==book for b in call("/reader/library",reader_token))
 progress=call("/reader/progress/"+book,reader_token)
 assert progress["chapterId"]==chapter and progress["position"]>0, progress

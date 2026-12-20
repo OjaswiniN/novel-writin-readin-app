@@ -73,6 +73,25 @@ class ReaderLibraryControllerTest {
         mvc.perform(get(base+"/books/"+book+"/annotations").header("Authorization",other)).andExpect(jsonPath("$.length()").value(0));
         mvc.perform(delete(base+"/annotations/"+annotationId).header("Authorization",other)).andExpect(status().isNoContent());
         mvc.perform(get(base+"/books/"+book+"/annotations").header("Authorization",auth)).andExpect(jsonPath("$[0].note").value("Private note"));
+        mvc.perform(post(base+"/books/"+book+"/annotations").header("Authorization",auth)
+            .contentType("application/json").content(annotation)).andExpect(status().isCreated()).andExpect(jsonPath("$.id").value(annotationId));
+        mvc.perform(get(base+"/annotations").param("kind","highlight").header("Authorization",auth))
+            .andExpect(status().isOk()).andExpect(jsonPath("$[0].excerpt").value("Hello")).andExpect(jsonPath("$[0].bookTitle").value("Test book"));
+        mvc.perform(get(base+"/annotations").header("Authorization",other)).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(put(base+"/annotations/"+annotationId).header("Authorization",other).contentType("application/json")
+            .content("{\"note\":\"Not mine\",\"expectedVersion\":1}")).andExpect(status().isNotFound());
+        mvc.perform(put(base+"/annotations/"+annotationId).header("Authorization",auth).contentType("application/json")
+            .content("{\"note\":\"Edited private note\",\"expectedVersion\":1}")).andExpect(status().isOk()).andExpect(jsonPath("$.version").value(2));
+        mvc.perform(put(base+"/annotations/"+annotationId).header("Authorization",auth).contentType("application/json")
+            .content("{\"note\":\"Stale edit\",\"expectedVersion\":1}")).andExpect(status().isConflict());
+        for(String kind:java.util.List.of("note","quote","vocabulary","bookmark")){
+            mvc.perform(post(base+"/books/"+book+"/annotations").header("Authorization",auth).contentType("application/json")
+                .content(json.writeValueAsString(Map.of("chapterId",chapter,"chapterRevision",1,"kind",kind,"startOffset",0,
+                    "endOffset",kind.equals("bookmark")?0:5,"note",kind.equals("bookmark")?"":"Private "+kind))))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.kind").value(kind));
+        }
+        mvc.perform(get(base+"/books/"+book+"/annotations").param("chapterId",chapter.toString()).param("revision","1").header("Authorization",auth))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(5));
         UUID second=publishedBook(a.id()),third=publishedBook(a.id()),fourth=publishedBook(a.id());
         for(UUID id:java.util.List.of(book,second,third)) mvc.perform(put(base+"/offline/"+id).header("Authorization",auth)).andExpect(status().isNoContent());
         mvc.perform(put(base+"/offline/"+fourth).header("Authorization",auth)).andExpect(status().isConflict());
@@ -82,7 +101,10 @@ class ReaderLibraryControllerTest {
         mvc.perform(delete(base+"/library/"+book).header("Authorization",auth)).andExpect(status().isNoContent());
         mvc.perform(get(base+"/library").header("Authorization",auth)).andExpect(jsonPath("$.length()").value(0));
         mvc.perform(get(base+"/history").header("Authorization",auth)).andExpect(jsonPath("$.length()").value(1));
+        mvc.perform(get(base+"/history/details").header("Authorization",auth)).andExpect(status().isOk()).andExpect(jsonPath("$[0].bookTitle").value("Test book"));
+        mvc.perform(get(base+"/history/details").header("Authorization",other)).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
         mvc.perform(delete(base+"/history").header("Authorization",auth)).andExpect(status().isNoContent());
+        mvc.perform(get(base+"/annotations").header("Authorization",auth)).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(5));
         mvc.perform(get(base+"/history").header("Authorization",auth)).andExpect(jsonPath("$.length()").value(0));
     }
 }
