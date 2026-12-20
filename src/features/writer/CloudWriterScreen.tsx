@@ -30,6 +30,7 @@ function CloudWriter({token,name}:{token:string;name:string}){
   const [description,setDescription]=useState('');
   const [language,setLanguage]=useState('en');
   const [chapterTitle,setChapterTitle]=useState('');
+  const [tags,setTags]=useState('');
   const [busy,setBusy]=useState(false);
   const [message,setMessage]=useState('');
   const bookPath=current?'/writer/books/'+current.id:'';
@@ -44,7 +45,9 @@ function CloudWriter({token,name}:{token:string;name:string}){
     try{await action()}catch(e){setMessage(String(e))}finally{setBusy(false)}
   }
   async function open(book:Manuscript){
-    setCurrent(book);setDraft(undefined);setChapters(await javaRequest<Summary[]>('/writer/books/'+book.id+'/chapters',token));
+    const base='/writer/books/'+book.id;
+    const [nextChapters,nextTags]=await Promise.all([javaRequest<Summary[]>(base+'/chapters',token),javaRequest<{tags:string[]}>(base+'/tags',token)]);
+    setCurrent(book);setDraft(undefined);setChapters(nextChapters);setTags(nextTags.tags.join(', '));
   }
   async function loadChapter(id:string){
     setDraft(await javaRequest<Draft>(bookPath+'/chapters/'+id+'/draft',token));
@@ -70,6 +73,13 @@ function CloudWriter({token,name}:{token:string;name:string}){
     </>:<>
       <Button secondary label="Back to cloud books" disabled={busy} onPress={()=>{setCurrent(undefined);setDraft(undefined);void run(refresh)}}/>
       <Text style={[typography.heading,{color:colors.ink}]}>{current.title} · {current.status}</Text>
+      <Field label="Discovery tags (comma-separated)" value={tags} onChangeText={setTags}/>
+      <Text style={{color:colors.muted}}>Add up to 10 genre, mood or theme tags. Unpublish before changing live tags.</Text>
+      <Button secondary label="Save discovery tags" disabled={busy||current.status==='published'} onPress={()=>void run(async()=>{
+        const values=Array.from(new Set(tags.split(',').map(t=>t.trim().toLowerCase().replace(/^#/, '')).filter(Boolean)));
+        if(values.length>10||values.some(t=>t.length>40))throw Error('Use up to 10 tags, each 40 characters or fewer.');
+        const result=await javaRequest<{tags:string[]}>(bookPath+'/tags',token,'PUT',{tags:values});setTags(result.tags.join(', '));setMessage('Discovery tags saved.');
+      })}/>
       <View style={row}>
         <Button label={current.status==='published'?'Unpublish book':'Publish book'} disabled={busy} onPress={()=>void run(async()=>{const next=await javaRequest<Manuscript>(bookPath+(current.status==='published'?'/unpublish':'/publish'),token,'POST');setCurrent(next);setMessage(next.status==='published'?'Book published.':'Book unpublished.')})}/>
       </View>

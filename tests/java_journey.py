@@ -30,6 +30,7 @@ author = "author_" + suffix
 token = register(author)
 call("/profiles/writer",token,"PUT",{"handle":author,"displayName":"Cloud author","bio":""})
 book = call("/writer/books",token,"POST",{"title":"Java cloud story","description":"A connected story","language":"en"})["id"]
+call("/writer/books/"+book+"/tags",token,"PUT",{"tags":["mystery","found-family"]})
 for title, body in [("First chapter","The first page is live."),("Second chapter","The second chapter is live.")]:
     chapter=call("/writer/books/"+book+"/chapters",token,"POST",{"title":title,"body":body})["id"]
     call("/writer/books/"+book+"/chapters/"+chapter+"/publish",token,"POST",{"expectedRevision":1})
@@ -88,6 +89,16 @@ with sync_playwright() as p:
     page.get_by_text("Read now",exact=True).last.wait_for()
     submit_report(page,"Report story","Test story report")
     page.get_by_role("button",name="Close story details",exact=True).click()
+    page.get_by_text("Explore",exact=True).click()
+    page.get_by_role("button",name="Browse stories tagged mystery",exact=True).click()
+    page.get_by_role("button",name="Trending",exact=True).click()
+    page.get_by_text("1 voter",exact=True).wait_for()
+    page.get_by_text("Java cloud story",exact=True).wait_for()
+    page.get_by_role("button",name="Authors",exact=True).click()
+    page.get_by_label("Search authors by name or username",exact=True).fill("@"+author)
+    page.get_by_role("button",name="Browse stories by @"+author,exact=True).click()
+    page.get_by_text("Java cloud story",exact=True).wait_for()
+    page.get_by_text("Home",exact=True).click()
     page.get_by_role("button",name="Direct messages",exact=True).click()
     page.get_by_role("button",name="New group",exact=True).click()
     page.get_by_label("Group name",exact=True).fill("Java readers club")

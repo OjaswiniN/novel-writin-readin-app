@@ -1,0 +1,109 @@
+import {Ionicons} from '@expo/vector-icons';
+import type {BottomTabNavigationProp} from '@react-navigation/bottom-tabs';
+import {useIsFocused,useNavigation,useRoute,type RouteProp} from '@react-navigation/native';
+import {useEffect,useRef,useState} from 'react';
+import {Pressable,ScrollView,Text,View} from 'react-native';
+import {SafeAreaView} from 'react-native-safe-area-context';
+import type {ReaderTabParamList} from '../../app/AppNavigator';
+import {useApp} from '../../app/AppProvider';
+import {javaRequest,mapBook,type PublishedBook} from '../../data/javaCloud';
+import {createThemedStyles} from '../../shared/design/AppTheme';
+import {spacing,typography} from '../../shared/design/theme';
+import type {Book} from '../../shared/types/domain';
+import {ReaderSearchField} from './ReaderSearchField';
+import {StoryDetails,StoryRow} from './ReaderStoryPreview';
+
+type Sort='newest'|'relevance'|'trending'|'top'|'personalized';
+type Hit=PublishedBook&{score:number};
+type Facet={name:string;stories:number};
+type Facets={tags:Facet[];languages:Facet[]};
+type Author={handle:string;displayName:string;bio:string};
+const sorts:[Sort,string][]=[['personalized','For you'],['trending','Trending'],['top','Top ranked'],['newest','New releases'],['relevance','Relevance']];
+const pageSize=20;
+const languageNames:Record<string,string>={en:'English',hi:'Hindi',bn:'Bengali',mr:'Marathi',gu:'Gujarati',ta:'Tamil',te:'Telugu',ur:'Urdu',pa:'Punjabi',es:'Spanish',fr:'French',ja:'Japanese',ko:'Korean',de:'German'};
+export function LiveExploreScreen(){
+  const styles=useStyles();const {cloud,catalog}=useApp();const token=cloud.session?.token;
+  const focused=useIsFocused();const navigation=useNavigation<BottomTabNavigationProp<ReaderTabParamList,'Explore'>>();
+  const {params}=useRoute<RouteProp<ReaderTabParamList,'Explore'>>();
+  const [query,setQuery]=useState('');const [sort,setSort]=useState<Sort>('newest');const [tab,setTab]=useState<'stories'|'authors'>('stories');
+  const [tag,setTag]=useState('');const [language,setLanguage]=useState('');const [author,setAuthor]=useState<Author>();const [showTags,setShowTags]=useState(false);
+  const [facets,setFacets]=useState<Facets>({tags:[],languages:[]});const [facetError,setFacetError]=useState('');
+  const [hits,setHits]=useState<Hit[]>([]);const [authors,setAuthors]=useState<Author[]>([]);const [busy,setBusy]=useState(false);const [error,setError]=useState('');const [more,setMore]=useState(false);const [reload,setReload]=useState(0);const [selected,setSelected]=useState<Book>();
+  const epoch=useRef(0);
+  const rank=sort==='top'||sort==='trending';
+  const filtered=!!(query.trim()||tag||language||author);
+  const actualSort=sort==='personalized'&&filtered?'relevance':sort;
+  useEffect(()=>{if(!params?.all)return;setQuery('');setTag('');setLanguage('');setAuthor(undefined);setTab('stories');setSort('newest');setSelected(undefined);navigation.setParams({all:undefined})},[params?.all,navigation]);
+  useEffect(()=>{let current=true;setFacets({tags:[],languages:[]});setFacetError('');if(token&&focused)javaRequest<Facets>('/reader/discovery/facets',token).then(v=>{if(current)setFacets(v)}).catch(e=>{if(current)setFacetError(String(e))});return()=>{current=false}},[token,focused,reload]);
+  async function load(next=false){
+    const generation=++epoch.current;setBusy(true);setError('');
+    try{
+      const q=new URLSearchParams({limit:String(pageSize)});
+      if(tab==='authors'){
+        q.set('q',query.trim().slice(0,100));if(next&&authors.length)q.set('afterHandle',authors[authors.length-1].handle);
+        const rows=await javaRequest<Author[]>('/reader/search/authors?'+q.toString(),token);
+        if(generation===epoch.current){setAuthors(old=>next?[...old,...rows.filter(r=>!old.some(v=>v.handle===r.handle))]:rows);setMore(rows.length===pageSize)}
+      }else{
+        if(actualSort!=='personalized'){q.set('sort',actualSort);q.set('q',query.trim().slice(0,150));if(tag)q.set('tag',tag);if(language)q.set('language',language);if(author)q.set('author',author.handle)}
+        if(next&&hits.length){const last=hits[hits.length-1];q.set('afterScore',String(last.score));q.set('afterId',last.id)}
+        const rows=await javaRequest<Hit[]>((actualSort==='personalized'?'/reader/recommendations?':'/reader/discovery/books?')+q.toString(),token);
+        if(generation===epoch.current){setHits(old=>next?[...old,...rows.filter(r=>!old.some(v=>v.id===r.id))]:rows);setMore(rows.length===pageSize)}
+      }
+    }catch(e){if(generation===epoch.current)setError(e instanceof Error?e.message:String(e))}
+    finally{if(generation===epoch.current)setBusy(false)}
+  }
+  useEffect(()=>{
+    setHits([]);setAuthors([]);setMore(false);setError('');setBusy(!!token&&focused);
+    const timer=token&&focused?setTimeout(()=>void load(),query.trim()?220:0):undefined;
+    return()=>{epoch.current++;if(timer)clearTimeout(timer)}
+  },[token,focused,tab,query,sort,tag,language,author?.handle,reload]);
+  function chip(title:string,onPress:()=>void,active=false,accessibilityLabel=title){return <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={{selected:active}} onPress={onPress} style={[styles.chip,active&&styles.activeChip]}><Text style={[styles.chipText,active&&styles.activeText]}>{title}</Text></Pressable>}
+  function switchTab(t:'stories'|'authors'){setTab(t);setAuthor(undefined);setQuery('');setTag('');setLanguage('')}
+  function selectAuthor(a:Author){setTab('stories');setQuery('');setTag('');setLanguage('');setAuthor(a);setSort('newest')}
+  function open(hit:Hit){const mapped=mapBook(hit);setSelected({...catalog.find(b=>b.id===hit.id),...mapped,...cloud.shelf[hit.id]})}
+  return <SafeAreaView edges={['top','left','right']} style={styles.screen}>
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scroll}><View style={styles.container}>
+      <Text accessibilityRole="header" style={styles.title}>Explore</Text>
+      <ReaderSearchField value={query} onChangeText={v=>{setQuery(v.slice(0,150));if(tab==='stories'&&v.trim()&&!rank)setSort('relevance')}} placeholder={tab==='authors'?'Search authors by name or username':'Search stories, authors, genres, or tags'}/>
+      <View style={styles.chips}>{chip('Stories',()=>switchTab('stories'),tab==='stories')}{chip('Authors',()=>switchTab('authors'),tab==='authors')}</View>
+      {!token?<Text style={styles.muted}>Sign in to discover live stories.</Text>:tab==='stories'?<>
+        <View style={styles.panel}>
+          <View style={styles.header}><Text style={styles.heading}>Popular tags</Text>{facets.tags.length>12&&chip(showTags?'Show less':'See all',()=>setShowTags(x=>!x))}</View>
+          {!!facetError&&<Text accessibilityRole="alert" style={styles.muted}>{facetError}</Text>}
+          {!facets.tags.length&&!facetError&&<Text style={styles.muted}>Tags appear when authors publish stories.</Text>}
+          <View style={styles.chips}>{chip('All tags',()=>setTag(''),!tag)}{facets.tags.slice(0,showTags?60:12).map(t=><View key={t.name}>{chip('#'+t.name,()=>{setTag(v=>v===t.name?'':t.name)},tag===t.name,'Browse stories tagged '+t.name)}</View>)}</View>
+          {!!tag&&<Text style={styles.muted}>#{tag} selected</Text>}
+          {!!facets.languages.length&&<><Text style={styles.heading}>Language</Text><View style={styles.chips}>{chip('All languages',()=>setLanguage(''),!language)}{facets.languages.map(l=><View key={l.name}>{chip(languageNames[l.name]??l.name,()=>setLanguage(l.name),language===l.name)}</View>)}</View></>}
+          {author&&<View style={styles.header}><Text style={styles.muted}>Stories by @{author.handle}</Text>{chip('Clear author',()=>setAuthor(undefined))}</View>}
+          {filtered&&chip('Clear filters',()=>{setQuery('');setTag('');setLanguage('');setAuthor(undefined);setSort('newest')})}
+        </View>
+        <View style={styles.chips}>{sorts.filter(([s])=>s!=='relevance'||query.trim()).map(([s,title])=><View key={s}>{chip(title,()=>{if(s==='personalized'){setQuery('');setTag('');setLanguage('');setAuthor(undefined)}setSort(s)},actualSort===s)}</View>)}</View>
+        <View style={styles.header}><Text accessibilityRole="header" style={styles.heading}>{sort==='trending'?'Trending stories':sort==='top'?'Top ranked stories':actualSort==='personalized'?'Recommended for you':query.trim()?'Search results':'Discover stories'}</Text>{chip('Refresh',()=>setReload(v=>v+1))}</View>
+        {rank&&<Text style={styles.muted}>{sort==='trending'?'Unique active voters in the last 7 days':'Unique active voters of all time'} · One vote-based score per reader per story. Rankings respect your filters.</Text>}
+        {hits.map((hit,i)=><View key={hit.id} style={styles.result}>
+          {rank&&<View style={styles.rank}><Ionicons name={i===0?'trophy-outline':'stats-chart-outline'} size={18} color={styles.rankText.color}/><Text style={styles.rankText}>#{i+1}</Text></View>}
+          <View style={styles.story}><StoryRow book={mapBook(hit)} onOpen={()=>open(hit)}/><View style={styles.chips}>{rank&&<Text style={styles.muted}>{hit.score} {hit.score===1?'voter':'voters'}</Text>}{hit.tags.slice(0,4).map(t=><Pressable key={t} accessibilityRole="button" accessibilityLabel={'Filter by tag '+t} onPress={()=>setTag(t)}><Text style={styles.smallTag}>#{t}</Text></Pressable>)}</View></View>
+        </View>)}
+        {!busy&&!error&&!hits.length&&<Text style={styles.muted}>{rank?'No ranked stories yet for these filters.':'No matching stories.'}</Text>}
+      </>:<>
+        <View style={styles.header}><Text style={styles.heading}>Discover authors</Text>{chip('Refresh',()=>setReload(v=>v+1))}</View>
+        {authors.map(a=><Pressable key={a.handle} accessibilityRole="button" accessibilityLabel={'Browse stories by @'+a.handle} onPress={()=>selectAuthor(a)} style={styles.panel}><Text style={styles.heading}>{a.displayName}</Text><Text style={styles.smallTag}>@{a.handle}</Text>{!!a.bio&&<Text numberOfLines={3} style={styles.muted}>{a.bio}</Text>}<Text style={styles.smallTag}>View stories →</Text></Pressable>)}
+        {!busy&&!error&&!authors.length&&<Text style={styles.muted}>No matching authors.</Text>}
+      </>}
+      {!!error&&<Text accessibilityRole="alert" style={styles.muted}>{error}</Text>}
+      {busy&&<Text accessibilityLiveRegion="polite" style={styles.muted}>Loading discovery…</Text>}
+      {more&&!busy&&chip('Load more',()=>void load(true))}
+    </View></ScrollView>
+    {selected&&<StoryDetails book={selected} onClose={()=>setSelected(undefined)}/>}
+  </SafeAreaView>
+}
+const useStyles=createThemedStyles(({colors,palette})=>({
+  screen:{flex:1,backgroundColor:colors.background},scroll:{padding:spacing.lg,paddingBottom:spacing.xxl},container:{maxWidth:900,width:'100%',alignSelf:'center',gap:spacing.md},
+  title:{...typography.display,color:colors.ink},heading:{...typography.title,color:colors.ink},
+  muted:{...typography.caption,color:colors.muted},panel:{padding:16,borderRadius:18,backgroundColor:colors.surface,borderWidth:1,borderColor:colors.border,gap:12},
+  header:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',flexWrap:'wrap',gap:8},chips:{flexDirection:'row',flexWrap:'wrap',gap:8,alignItems:'center'},
+  chip:{minHeight:42,justifyContent:'center',paddingHorizontal:14,paddingVertical:8,borderRadius:24,backgroundColor:colors.accentSoft},activeChip:{backgroundColor:colors.accent},
+  chipText:{...typography.caption,color:colors.ink},activeText:{color:colors.background},
+  result:{flexDirection:'row',gap:10,alignItems:'center',borderBottomWidth:1,borderColor:colors.border,paddingBottom:10},
+  rank:{width:48,alignItems:'center',gap:4},rankText:{fontSize:17,fontWeight:'700',color:palette.gold},story:{flex:1,minWidth:0,gap:6},smallTag:{...typography.caption,color:colors.accent},
+}));

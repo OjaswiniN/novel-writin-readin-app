@@ -48,6 +48,79 @@ class DiscoveryController {
         return new Tags(jdbc.queryForList("select tag from book_tags where book_id=? order by tag",String.class,id));
     }
 
+    record BrowseBook(UUID id,String title,String description,String language,String authorHandle,String authorName,
+        OffsetDateTime publishedAt,long score,List<String> tags) {}
+    record Facet(String name,long stories) {}
+    record Facets(List<Facet> tags,List<Facet> languages) {}
+
+    // Public catalog only; blocked and inactive authors never enter the candidate set.
+    private static final String VISIBLE = """
+        b.status='published' and b.moderation_state='clear' and a.status='active'
+        and not exists(select 1 from account_blocks ab where (ab.blocker=? and ab.blocked=b.author_id)
+          or (ab.blocked=? and ab.blocker=b.author_id))
+        """;
+
+    @GetMapping("/reader/discovery/facets")
+    Facets facets(@AuthenticationPrincipal UUID account) {
+        var mapper=(org.springframework.jdbc.core.RowMapper<Facet>)(rs,n)->new Facet(rs.getString(1),rs.getLong(2));
+        var tags=jdbc.query("select t.tag,count(*) from book_tags t join books b on b.id=t.book_id join accounts a on a.id=b.author_id where "
+            +VISIBLE+" group by t.tag order by count(*) desc,t.tag limit 60",mapper,account,account);
+        var languages=jdbc.query("select lower(b.language),count(*) from books b join accounts a on a.id=b.author_id where "
+            +VISIBLE+" group by lower(b.language) order by count(*) desc,lower(b.language) limit 60",mapper,account,account);
+        return new Facets(tags,languages);
+    }
+
+    @GetMapping("/reader/discovery/books")
+    List<BrowseBook> browse(@AuthenticationPrincipal UUID account,
+        @RequestParam(defaultValue="") @Size(max=150) String q,
+        @RequestParam(required=false) @Size(max=40) String tag,
+        @RequestParam(required=false) @Size(max=35) String language,
+        @RequestParam(required=false) @Size(max=32) String author,
+        @RequestParam(defaultValue="newest") String sort,
+        @RequestParam(required=false) Long afterScore,@RequestParam(required=false) UUID afterId,
+        @RequestParam(defaultValue="20") @Min(1) @Max(100) int limit) {
+        if((afterScore==null)!=(afterId==null))throw error(HttpStatus.BAD_REQUEST,"Provide both cursor fields");
+        if(!List.of("newest","relevance","trending","top").contains(sort))throw error(HttpStatus.BAD_REQUEST,"Invalid discovery order");
+        boolean ranked=sort.equals("trending")||sort.equals("top");
+        String query=q.strip(), term=query.startsWith("@")?query.substring(1):query;
+        String prefix=term.toLowerCase(Locale.ROOT).replace("!","!!").replace("%","!%").replace("_","!_")+"%";
+        var args=new java.util.ArrayList<Object>();
+        String score;
+        if(ranked) {
+            // One active non-author voter per book, not per chapter. No private read data is counted.
+            score="""
+                (select count(distinct v.account_id) from chapter_votes v join chapters ch on ch.id=v.chapter_id
+                 join accounts va on va.id=v.account_id where ch.book_id=b.id and ch.published_revision is not null
+                 and va.status='active' and v.account_id<>b.author_id
+                """+(sort.equals("trending")?" and v.created_at>=now()-interval '7 days'":"")+")";
+        } else if(sort.equals("relevance")&&!query.isBlank()){
+            score="round(ts_rank(b.search_document,websearch_to_tsquery('simple',?))*1000000)::bigint"
+                +" + case when p.handle like ? escape '!' then 1000000 else 0 end"
+                +" + case when exists(select 1 from book_tags t where t.book_id=b.id and t.tag=?) then 1000000 else 0 end";
+            args.add(term);args.add(prefix);args.add(term.toLowerCase(Locale.ROOT));
+        } else score="floor(extract(epoch from b.published_at)*1000)::bigint";
+        String sql="with candidate as (select b.id,b.title,b.description,b.language,p.handle,p.display_name,b.published_at,"
+            +score+" as score,array(select t.tag from book_tags t where t.book_id=b.id order by t.tag) as tags"
+            +" from books b join role_profiles p on p.account_id=b.author_id and p.role='writer' join accounts a on a.id=b.author_id where "+VISIBLE;
+        args.add(account);args.add(account);
+        if(!query.isBlank()){
+            sql+=" and (b.search_document @@ websearch_to_tsquery('simple',?) or p.handle like ? escape '!'"
+                +" or to_tsvector('simple',p.display_name) @@ websearch_to_tsquery('simple',?)"
+                +" or exists(select 1 from book_tags t where t.book_id=b.id and t.tag like ? escape '!')"
+                +" or lower(b.title) like ? escape '!')";
+            args.add(term);args.add(prefix);args.add(term);args.add(prefix);args.add(prefix);
+        }
+        if(tag!=null&&!tag.isBlank()){sql+=" and exists(select 1 from book_tags t where t.book_id=b.id and t.tag=?)";args.add(tag.strip().toLowerCase(Locale.ROOT));}
+        if(language!=null&&!language.isBlank()){sql+=" and lower(b.language)=?";args.add(language.strip().toLowerCase(Locale.ROOT));}
+        if(author!=null&&!author.isBlank()){sql+=" and p.handle=?";args.add(author.strip().toLowerCase(Locale.ROOT));}
+        sql+=") select * from candidate where true";
+        if(ranked)sql+=" and score>0";
+        if(afterScore!=null){sql+=" and (score,id)<(?,?)";args.add(afterScore);args.add(afterId);}
+        args.add(limit);
+        return jdbc.query(sql+" order by score desc,id desc limit ?",(rs,n)->new BrowseBook(rs.getObject(1,UUID.class),rs.getString(2),rs.getString(3),
+            rs.getString(4),rs.getString(5),rs.getString(6),rs.getObject(7,OffsetDateTime.class),rs.getLong(8),strings(rs.getArray(9))),args.toArray());
+    }
+
     @GetMapping("/reader/search/books")
     List<BookResult> search(@AuthenticationPrincipal UUID account,@RequestParam @NotBlank @Size(max=150) String q,
         @RequestParam(required=false) @Size(max=40) String tag,
@@ -59,8 +132,8 @@ class DiscoveryController {
                 select b.id,b.title,b.description,b.language,p.handle,p.display_name,b.published_at,
                 round(ts_rank(b.search_document,websearch_to_tsquery('simple',?))*1000000)::int as score,
                 array(select t.tag from book_tags t where t.book_id=b.id order by t.tag) as tags
-                from books b join role_profiles p on p.account_id=b.author_id and p.role='writer'
-                where b.status='published' and b.search_document @@ websearch_to_tsquery('simple',?)
+                from books b join role_profiles p on p.account_id=b.author_id and p.role='writer' join accounts a on a.id=b.author_id
+                where b.status='published' and a.status='active' and b.search_document @@ websearch_to_tsquery('simple',?)
                 and not exists(select 1 from account_blocks ab where (ab.blocker=? and ab.blocked=b.author_id) or (ab.blocked=? and ab.blocker=b.author_id))
             """;
         var args=new java.util.ArrayList<Object>(List.of(q,q,account,account));
@@ -72,9 +145,9 @@ class DiscoveryController {
     }
 
     @GetMapping("/reader/search/authors")
-    List<AuthorResult> authors(@AuthenticationPrincipal UUID account,@RequestParam @NotBlank @Size(max=100) String q,
+    List<AuthorResult> authors(@AuthenticationPrincipal UUID account,@RequestParam(defaultValue="") @Size(max=100) String q,
         @RequestParam(required=false) @Size(max=32) String afterHandle,@RequestParam(defaultValue="30") @Min(1) @Max(100) int limit) {
-        String escaped=q.strip().toLowerCase(Locale.ROOT).replace("!","!!").replace("%","!%").replace("_","!_")+"%";
+        String escaped=q.strip().replaceFirst("^@","").toLowerCase(Locale.ROOT).replace("!","!!").replace("%","!%").replace("_","!_")+"%";
         String sql="""
             select p.handle,p.display_name,p.bio from role_profiles p join accounts a on a.id=p.account_id
             where p.role='writer' and a.status='active'
@@ -131,8 +204,8 @@ class DiscoveryController {
                   +case when p.use_following and exists(select 1 from profile_follows f where f.follower_account=?
                     and f.follower_role='reader' and f.target_account=b.author_id and f.target_role='writer') then 4 else 0 end)::int as score,
                 array(select t.tag from book_tags t where t.book_id=b.id order by t.tag) as tags
-                from books b join role_profiles wp on wp.account_id=b.author_id and wp.role='writer' cross join prefs p
-                where b.status='published' and b.author_id<>?
+                from books b join role_profiles wp on wp.account_id=b.author_id and wp.role='writer' join accounts a on a.id=b.author_id cross join prefs p
+                where b.status='published' and a.status='active' and b.author_id<>?
                 and (not p.language_only or lower(b.language)=any(p.languages))
                 and (not p.hide_started or not exists(select 1 from reading_progress r where r.account_id=? and r.book_id=b.id))
                 and not exists(select 1 from account_blocks ab where (ab.blocker=? and ab.blocked=b.author_id) or (ab.blocked=? and ab.blocker=b.author_id))

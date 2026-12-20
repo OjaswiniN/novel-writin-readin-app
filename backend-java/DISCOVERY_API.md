@@ -23,3 +23,11 @@ A positive recorded reading position creates a private activity day in the reade
 Writer analytics are own-book only. Date ranges are UTC, inclusive, max 366 days. Unique readers and reader-days are suppressed below five unique readers, and the author's own progress is excluded. Votes and non-deleted comments are totals in the requested period. Deleting reader progress removes corresponding per-book activity days. Counts may change as readers delete activity. Small-sample suppression is a basic safeguard, not a guarantee against statistical inference. No individual reader identity is returned.
 
 No load benchmark, semantic recommendation, genre taxonomy, fuzzy search, translation, charts UI or real-time analytics pipeline yet.
+
+## Live Explore
+- GET /reader/discovery/books: optional q, tag, language, author (exact handle); sort newest, relevance, trending, top; afterScore + afterId; limit 1–100.
+- GET /reader/discovery/facets: up to 60 published tag and language counts.
+- GET /reader/search/authors: empty q browses active authors; username prefixes supported, including @.
+- Trending = distinct active non-author voters on published chapters in the last seven days; top = all-time distinct active non-author voters. Anonymous votes contribute only to aggregate counts. Zero-vote books are excluded from ranked lists, and ties are resolved by book ID. No reading progress, history, library or highlight data is used for public rankings. Rankings are live and can move between pages.
+- Newest and relevance also show unranked books. Published books are discoverable by signed-in readers; drafts, moderation-blocked books, inactive authors and blocked-account relationships are excluded.
+- Genre browsing currently uses author-assigned tags rather than a separate genre taxonomy. Search is lexical, not semantic. No performance benchmark or cached leaderboard yet.

@@ -1,3 +1,4 @@
+import {LiveExploreScreen} from './LiveExploreScreen';
 import { javaMode } from '../../data/javaCloud';
 import { Ionicons } from '@expo/vector-icons';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
@@ -13,7 +14,8 @@ import { ReaderSearchField } from './ReaderSearchField';
 import { StoryDetails, StoryRow } from './ReaderStoryPreview';
 import { createThemedStyles, useAppTheme } from '../../shared/design/AppTheme';
 
-export function ExploreScreen() {
+export function ExploreScreen(){return javaMode?<LiveExploreScreen/>:<PreviewExploreScreen/>}
+function PreviewExploreScreen() {
   const styles = useStyles();
   const { catalog: books, readerSettings } = useApp();
   const navigation = useNavigation<BottomTabNavigationProp<ReaderTabParamList, 'Explore'>>();

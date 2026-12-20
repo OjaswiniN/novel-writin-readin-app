@@ -43,6 +43,8 @@ class DiscoveryControllerTest {
         mvc.perform(put(studio+"/tags").header("Authorization",author.auth()).contentType("application/json")
             .content("{\"tags\":[\"mystery\",\"Mystery\"]}")).andExpect(status().isOk()).andExpect(jsonPath("$.tags.length()").value(1));
         mvc.perform(get(base+"/search/books").param("q",title).header("Authorization",reader.auth())).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get(base+"/discovery/books").param("q",title).header("Authorization",reader.auth()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
         String chapter=field(mvc.perform(post(studio+"/chapters").header("Authorization",author.auth()).contentType("application/json")
             .content("{\"title\":\"Start\",\"body\":\"Hello world\"}")).andExpect(status().isCreated()),"id");
         mvc.perform(post(studio+"/chapters/"+chapter+"/publish").header("Authorization",author.auth()).contentType("application/json")
@@ -62,6 +64,20 @@ class DiscoveryControllerTest {
         String progress=json.writeValueAsString(Map.of("chapterId",chapter,"chapterRevision",1,"position",5,"expectedVersion",0));
         mvc.perform(put(base+"/progress/"+book).header("Authorization",reader.auth()).contentType("application/json").content(progress))
             .andExpect(status().isOk());
+        mvc.perform(get(base+"/discovery/books").param("tag","mystery").param("language","hi").param("author",author.handle()).header("Authorization",reader.auth()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(book));
+        mvc.perform(get(base+"/discovery/books").param("q","@"+author.handle()).param("sort","relevance").header("Authorization",reader.auth()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(book));
+        mvc.perform(get(base+"/discovery/facets").header("Authorization",reader.auth()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.tags[?(@.name == 'mystery')]").isNotEmpty());
+        mvc.perform(get(base+"/discovery/books").param("sort","trending").param("author",author.handle()).header("Authorization",reader.auth()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0)); // private progress does not count as a vote
+        mvc.perform(put("/api/v1/social/reader/books/"+book+"/chapters/"+chapter+"/vote").header("Authorization",reader.auth()).contentType("application/json")
+            .content("{\"anonymous\":true}")).andExpect(status().isOk());
+        mvc.perform(get(base+"/discovery/books").param("sort","trending").param("tag","mystery").param("author",author.handle()).header("Authorization",reader.auth()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(book)).andExpect(jsonPath("$[0].score").value(1));
+        mvc.perform(get(base+"/discovery/books").param("sort","top").param("author",author.handle()).param("afterScore","1").param("afterId",book).header("Authorization",reader.auth()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
         mvc.perform(get(base+"/streak").header("Authorization",reader.auth())).andExpect(status().isOk()).andExpect(jsonPath("$.currentDays").value(1));
         mvc.perform(get(base+"/streak").header("Authorization",author.auth())).andExpect(jsonPath("$.totalDays").value(0));
         String today=LocalDate.now(ZoneOffset.UTC).toString();
