@@ -2,6 +2,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
 import { Pressable, Switch, Text, View } from 'react-native';
 import { useApp } from '../../app/AppProvider';
+import {javaMode} from '../../data/javaCloud';
+import {LiveNotificationScreen} from '../profile/LiveAccountPanels';
 import { createThemedStyles, useAppTheme } from '../../shared/design/AppTheme';
 import { Screen } from '../../shared/design/Screen';
 import { spacing, typography } from '../../shared/design/theme';
@@ -13,7 +15,7 @@ type Channel=typeof channels[number];
 const topics=['Chapter releases','New followers','Comment replies','Awards','Direct messages','Group messages','Mentions','Community activity','Subscription and account updates','Promotions'] as const;
 type Topic=typeof topics[number];
 
-export function NotificationScreen() {
+function PreviewNotificationScreen() {
   const { readerSettings } = useApp();
   const { colors } = useAppTheme();
   const styles = useStyles();
@@ -71,3 +73,5 @@ const useStyles = createThemedStyles(({ colors }) => ({
   message: { ...typography.heading, color: colors.ink, textAlign: 'center' },
   detail: { ...typography.body, color: colors.muted, textAlign: 'center' },
 }));
+
+export function NotificationScreen(){return javaMode?<LiveNotificationScreen/>:<PreviewNotificationScreen/>}
