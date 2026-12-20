@@ -58,6 +58,7 @@ export function useJavaCloud() {
     const id=++serial.current;
     try{
       await (await import('./offlineReading')).syncOfflineProgress(auth.id,auth.token).catch(()=>{});
+      await (await import('./offlineAnnotations')).syncOfflineAnnotations(auth.id,auth.token).catch(()=>{});
       const [catalog,saved,history]=await Promise.all([
         javaRequest<PublishedBook[]>('/reader/books?limit=100',auth.token),
         javaRequest<Saved[]>('/reader/library?limit=100',auth.token),

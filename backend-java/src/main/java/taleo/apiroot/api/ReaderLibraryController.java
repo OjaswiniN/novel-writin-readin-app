@@ -180,7 +180,8 @@ class ReaderLibraryController {
     @PostMapping("/books/{book}/annotations")
     @Transactional
     @ResponseStatus(HttpStatus.CREATED)
-    Annotation annotate(@AuthenticationPrincipal UUID owner,@PathVariable UUID book,@Valid @RequestBody AnnotationInput input) {
+    Annotation annotate(@AuthenticationPrincipal UUID owner,@PathVariable UUID book,@Valid @RequestBody AnnotationInput input,
+        @RequestParam(defaultValue="false") boolean preserveExisting) {
         lockAccount(owner);
         int length=publishedLength(book,input.chapterId(),input.chapterRevision());
         if(input.startOffset()>input.endOffset() || input.endOffset()>length || input.endOffset()-input.startOffset()>4000 ||
@@ -198,6 +199,7 @@ class ReaderLibraryController {
         if(!existing.isEmpty()){
             Annotation same=existing.getFirst();
             if(input.kind().equals("highlight")&&input.color()!=null&&!input.color().equals(same.color())){
+                if(preserveExisting)throw error(HttpStatus.CONFLICT,"Highlight already has a different color; keep the server version or recolor online");
                 jdbc.update("update reading_annotations set color=?,version=version+1 where id=?",input.color(),same.id());
                 return one(jdbc.query("select * from reading_annotations where id=?",ReaderLibraryController::mapAnnotation,same.id()));
             }
@@ -287,7 +289,13 @@ class ReaderLibraryController {
 
     @DeleteMapping("/annotations/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void deleteAnnotation(@AuthenticationPrincipal UUID owner,@PathVariable UUID id) {
+    @Transactional
+    void deleteAnnotation(@AuthenticationPrincipal UUID owner,@PathVariable UUID id,
+        @RequestParam(required=false) @Min(1) Long expectedVersion) {
+        if(expectedVersion==null){jdbc.update("delete from reading_annotations where account_id=? and id=?",owner,id);return;}
+        var rows=jdbc.query("select * from reading_annotations where account_id=? and id=? for update",ReaderLibraryController::mapAnnotation,owner,id);
+        if(rows.isEmpty())return; // Idempotent retry after successful removal.
+        if(rows.getFirst().version()!=expectedVersion)throw error(HttpStatus.CONFLICT,"Annotation changed; refresh before removing");
         jdbc.update("delete from reading_annotations where account_id=? and id=?",owner,id);
     }
 

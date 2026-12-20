@@ -84,6 +84,14 @@ class ReaderLibraryControllerTest {
             .content("{\"note\":\"Edited private note\",\"expectedVersion\":1}")).andExpect(status().isOk()).andExpect(jsonPath("$.version").value(2));
         mvc.perform(put(base+"/annotations/"+annotationId).header("Authorization",auth).contentType("application/json")
             .content("{\"note\":\"Stale edit\",\"expectedVersion\":1}")).andExpect(status().isConflict());
+        mvc.perform(delete(base+"/annotations/"+annotationId).param("expectedVersion","1").header("Authorization",auth))
+            .andExpect(status().isConflict());
+        mvc.perform(post(base+"/books/"+book+"/annotations").param("preserveExisting","true").header("Authorization",auth)
+            .contentType("application/json").content(json.writeValueAsString(Map.of("chapterId",chapter,"chapterRevision",1,"kind","highlight",
+              "startOffset",0,"endOffset",5,"note","Edited private note","color","#F6E3A0"))))
+            .andExpect(status().isConflict());
+        mvc.perform(get(base+"/annotations").param("kind","highlight").header("Authorization",auth))
+            .andExpect(status().isOk()).andExpect(jsonPath("$[0].version").value(2));
         for(String kind:java.util.List.of("note","quote","vocabulary","bookmark")){
             mvc.perform(post(base+"/books/"+book+"/annotations").header("Authorization",auth).contentType("application/json")
                 .content(json.writeValueAsString(Map.of("chapterId",chapter,"chapterRevision",1,"kind",kind,"startOffset",0,

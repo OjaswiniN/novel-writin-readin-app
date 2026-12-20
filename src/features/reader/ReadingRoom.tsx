@@ -1,7 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {javaRequest} from '../../data/javaCloud';
-import {chapterAnnotations,type CloudAnnotation,type AnnotationKind} from '../../data/readerCollections';
+import {javaRequest,NetworkError} from '../../data/javaCloud';
+import {type CloudAnnotation,type AnnotationKind} from '../../data/readerCollections';
+import {cachedAnnotations,cacheAnnotations,refreshAnnotations,offlineAdd,offlineRemove,syncOfflineAnnotations,type AnnotationDraft} from '../../data/offlineAnnotations';
 import { paragraphs } from '../writer/paragraphs';
 import {ChapterTranslationView} from './ChapterTranslationView';
 import { LiveCommentPanel, paragraphRange } from './LiveCommentPanel';
@@ -49,19 +50,60 @@ export function ReadingRoom({ book, close,onPageProgress,onChapterFinished,chapt
   const markLock=useRef(false);
   const [markError,setMarkError]=useState('');
   const [marksReady,setMarksReady]=useState(false);
+  const [localAnnotations,setLocalAnnotations]=useState(false);
   const markKey='@taleo/reader-bookmarks/'+(cloud.session?.id??'local')+'/'+book.id+'/'+(book.chapters?.[0]?.id??'all');
-  useEffect(()=>{let active=true;setMarksReady(false);setMarks([]);setCloudMarks([]);setMarkError('');if(offlineSource)return;if(translationSource&&cloud.session?.token){
-    chapterAnnotations(book.id,translationSource.chapterId,translationSource.revision,cloud.session.token).then(rows=>{if(active){setCloudMarks(rows);setMarksReady(true)}}).catch(e=>{if(active)setMarkError(String(e))});return()=>{active=false}}
-    AsyncStorage.getItem(markKey).then(raw=>{if(active){const v=JSON.parse(raw??'[]');setMarks(Array.isArray(v)?v.filter(n=>Number.isInteger(n)&&n>=0):[]);setMarksReady(true)}}).catch(()=>{if(active)setMarkError('Bookmarks could not load.')});return()=>{active=false}},[markKey,cloud.session?.token,translationSource?.chapterId,translationSource?.revision,annotationReload,offlineSource]);
+  useEffect(()=>{
+    let active=true;setMarksReady(false);setMarks([]);setCloudMarks([]);setMarkError('');setLocalAnnotations(false);
+    if(translationSource&&cloud.session){
+      const {id,token}=cloud.session;
+      const scope={bookId:book.id,chapterId:translationSource.chapterId,chapterRevision:translationSource.revision};
+      async function load(){
+        if(offlineSource){const rows=await cachedAnnotations(id,scope);if(active){setCloudMarks(rows);setMarksReady(true);setLocalAnnotations(true)}return}
+        try{
+          const pending=await syncOfflineAnnotations(id,token);
+          const rows=await refreshAnnotations(id,scope,token);
+          if(active){setCloudMarks(rows);setMarksReady(true);setLocalAnnotations(pending.some(op=>op.mark.bookId===scope.bookId&&op.mark.chapterId===scope.chapterId&&op.mark.chapterRevision===scope.chapterRevision))}
+        }catch(e){
+          if(e instanceof NetworkError){const rows=await cachedAnnotations(id,scope);if(active){setCloudMarks(rows);setMarksReady(true);setLocalAnnotations(true)}}
+          else throw e;
+        }
+      }
+      void load().catch(e=>{if(active)setMarkError(String(e))});return()=>{active=false};
+    }
+    AsyncStorage.getItem(markKey).then(raw=>{if(active){const v=JSON.parse(raw??'[]');setMarks(Array.isArray(v)?v.filter(n=>Number.isInteger(n)&&n>=0):[]);setMarksReady(true)}}).catch(()=>{if(active)setMarkError('Bookmarks could not load.')});return()=>{active=false};
+  },[markKey,cloud.session?.id,cloud.session?.token,translationSource?.chapterId,translationSource?.revision,annotationReload,offlineSource]);
+  async function persistDraft(draft:AnnotationDraft){
+    if(!cloud.session)throw Error('Sign in first.');
+    const {id,token}=cloud.session;
+    if(offlineSource||localAnnotations){setCloudMarks(await offlineAdd(id,book.id,draft));return false}
+    try{
+      const v=await javaRequest<CloudAnnotation>('/reader/books/'+book.id+'/annotations',token,'POST',draft);
+      const rows=[...cloudMarks.filter(a=>a.id!==v.id),v];setCloudMarks(rows);
+      void cacheAnnotations(id,v,rows).catch(()=>{});return true;
+    }catch(e){
+      if(!(e instanceof NetworkError))throw e;
+      setCloudMarks(await offlineAdd(id,book.id,draft));setLocalAnnotations(true);return false;
+    }
+  }
   async function toggleMark(n:number){
     if(!marksReady||markLock.current)return;markLock.current=true;setMarksReady(false);
     try{
-      if(translationSource&&cloud.session?.token){
+      if(translationSource&&cloud.session){
         const p=pages[n];if(!p)return;
+        const {id,token}=cloud.session;
         const start=Array.from(p.chapter.body.slice(0,p.start)).length;
         const matches=cloudMarks.filter(v=>v.kind==='bookmark'&&bookmarkPage(v)===n);
-        if(matches.length){for(const item of matches)await javaRequest('/reader/annotations/'+item.id,cloud.session.token,'DELETE');setCloudMarks(old=>old.filter(v=>!matches.some(m=>m.id===v.id)))}
-        else{const v=await javaRequest<CloudAnnotation>('/reader/books/'+book.id+'/annotations',cloud.session.token,'POST',{chapterId:translationSource.chapterId,chapterRevision:translationSource.revision,kind:'bookmark',startOffset:start,endOffset:start,note:''});setCloudMarks(old=>[...old.filter(a=>a.id!==v.id),v])}
+        if(matches.length){
+          if(offlineSource||localAnnotations)setCloudMarks(await offlineRemove(id,matches));
+          else try{
+            for(const item of matches)await javaRequest('/reader/annotations/'+item.id+'?expectedVersion='+item.version,token,'DELETE');
+            const rows=cloudMarks.filter(v=>!matches.some(m=>m.id===v.id));setCloudMarks(rows);
+            void cacheAnnotations(id,matches[0]!,rows).catch(()=>{});
+          }catch(e){
+            if(!(e instanceof NetworkError))throw e;
+            setCloudMarks(await offlineRemove(id,matches));setLocalAnnotations(true);
+          }
+        }else await persistDraft({chapterId:translationSource.chapterId,chapterRevision:translationSource.revision,kind:'bookmark',startOffset:start,endOffset:start,note:''});
       }else{const next=localMarks.includes(n)?localMarks.filter(x=>x!==n):[...localMarks,n];await AsyncStorage.setItem(markKey,JSON.stringify(next));setMarks(next)}
       setMarkError('');
     }catch(e){setMarkError(e instanceof Error?e.message:'Bookmark could not save.');if(translationSource)setAnnotationReload(v=>v+1)}
@@ -121,21 +163,19 @@ export function ReadingRoom({ book, close,onPageProgress,onChapterFinished,chapt
   useEffect(()=>{setSelection(null);setNote('');setAnnotationStatus('')},[position]);
   async function saveAnnotation(kind:'Highlights'|'Vocabulary'|'Quotes'|'Notes',color?:string){
     if(!selection||annotationBusy||markLock.current)return;
-    if(offlineSource){setAnnotationStatus('Connect to save cloud annotations.');return}
     if(!cloud.session){setAnnotationStatus('Sign in to save to your private library.');return}
-    setAnnotationBusy(true);
+    markLock.current=true;setAnnotationBusy(true);
     try{
       if(translationSource){
         if(!marksReady){setAnnotationStatus('Cloud collections are still loading. Retry if needed.');return}
         const range=paragraphRange(page.chapter.body,page.start,page.body,selection.index);
         if(!range||range.startOffset===range.endOffset){setAnnotationStatus('Select a nonempty paragraph.');return}
         const kinds:Record<typeof kind,AnnotationKind>={Highlights:'highlight',Vocabulary:'vocabulary',Quotes:'quote',Notes:'note'};
-        const saved=await javaRequest<CloudAnnotation>('/reader/books/'+book.id+'/annotations',cloud.session.token,'POST',{
+        const synced=await persistDraft({
           chapterId:translationSource.chapterId,chapterRevision:translationSource.revision,kind:kinds[kind],
           startOffset:range.startOffset,endOffset:Math.min(range.endOffset,range.startOffset+4000),
           note:kind==='Notes'||kind==='Vocabulary'?note.trim():'',...(color?{color}:{})});
-        setCloudMarks(old=>[...old.filter(v=>v.id!==saved.id),saved]);
-        setAnnotationStatus('Saved privately to '+kind+' in the cloud.');return;
+        setAnnotationStatus(synced?'Saved privately to '+kind+' in the cloud.':'Saved privately on this device · sync pending.');return;
       }
       const keys={Highlights:'@taleo/highlights',Vocabulary:'@wrivo/vocabulary',Quotes:'@wrivo/quotes',Notes:'@taleo/highlights'};
       const key=keys[kind]+'-'+cloud.session.id;
@@ -145,7 +185,7 @@ export function ReadingRoom({ book, close,onPageProgress,onChapterFinished,chapt
       await AsyncStorage.setItem(key,JSON.stringify([...new Set([...(Array.isArray(old)?old:[]),entry])]));
       if(color){const next={...highlights,[position+':'+selection.index]:color};await AsyncStorage.setItem(highlightKey,JSON.stringify(next));setHighlights(next)}
       setAnnotationStatus('Saved privately to '+(kind==='Notes'?'Highlights':kind)+'.');
-    }catch{setAnnotationStatus('Could not save. Please retry.')}finally{setAnnotationBusy(false)}
+    }catch{setAnnotationStatus('Could not save. Please retry.')}finally{markLock.current=false;setAnnotationBusy(false)}
   }
   const page = pages[position] ?? pages[0]!;
   function paragraphHighlight(index:number){
@@ -193,14 +233,14 @@ export function ReadingRoom({ book, close,onPageProgress,onChapterFinished,chapt
           {focus?<ReaderButton secondary label="Exit focus" onPress={()=>setFocus(false)}/>:<View style={{flexDirection:'row',alignItems:'center',gap:4}}>
             <Pressable accessibilityRole="button" accessibilityLabel="Close reader" onPress={()=>error?close():void go(position,true)} style={{padding:10}}><Ionicons name="arrow-back" size={22} color={c.ink}/></Pressable>
             <View style={{flex:1,minWidth:0}}><Text numberOfLines={1} style={{color:c.ink,fontWeight:'600'}}>{book.title}</Text><Text numberOfLines={1} style={{color:c.muted,fontSize:11}}>{book.author}</Text></View>
-            <Pressable accessibilityRole="checkbox" accessibilityLabel="Bookmark page" accessibilityState={{checked:marks.includes(position)}} disabled={offlineSource||!marksReady} onPress={()=>void toggleMark(position)} style={{padding:8}}><Ionicons name={marks.includes(position)?'bookmark':'bookmark-outline'} size={22} color={c.accent}/></Pressable>
+            <Pressable accessibilityRole="checkbox" accessibilityLabel="Bookmark page" aria-checked={marks.includes(position)} accessibilityState={{checked:marks.includes(position)}} disabled={!marksReady||annotationBusy} onPress={()=>void toggleMark(position)} style={{padding:8}}><Ionicons name={marks.includes(position)?'bookmark':'bookmark-outline'} size={22} color={c.accent}/></Pressable>
             <Pressable accessibilityRole="button" accessibilityLabel="Chapter contents" onPress={()=>{setContents(!contents);setSettings(false);setTools(false)}} style={{padding:8}}><Ionicons name="list-outline" size={22} color={c.ink}/></Pressable>
             <ReaderButton secondary label="Aa" onPress={()=>{setSettings(!settings);setSettingSection('');setContents(false);setTools(false)}}/>
             <Pressable accessibilityRole="button" accessibilityLabel="More reading options" onPress={()=>{setTools(!tools);setTool('Menu');setSettings(false);setContents(false)}} style={{padding:8}}><Ionicons name="ellipsis-horizontal" size={22} color={c.ink}/></Pressable>
           </View>}
           {!!markError&&<View style={{gap:4}}><Text style={{color:c.ink}}>{markError}</Text>{translationSource&&<ReaderButton secondary label="Reload private annotations" onPress={()=>setAnnotationReload(v=>v+1)}/>}</View>}
           {tools&&!focus&&<View style={{padding:12,borderRadius:12,borderWidth:1,borderColor:c.border,gap:8}}>
-            <View style={{flexDirection:'row',flexWrap:'wrap',gap:4}}>{(tool==='Menu'?(offlineSource?['Search','Focus']:['Search','Bookmarks','Ask the book','Translate','Recap','Characters','Listen','Focus','Offline reading','Chapter comments']):['Menu']).map(t=><ReaderButton key={t} secondary label={t} onPress={()=>{if(t==='Translate'&&translationSource){setTranslationOpen(true);setTools(false);setAutoScroll(false);setSelection(null)}else if(t==='Focus'){setFocus(true);setTools(false)}else if(t==='Chapter comments'){setCommentTarget({chapter:chapterStart});setTools(false);setAutoScroll(false)}else setTool(t)}}/>)}</View>
+            <View style={{flexDirection:'row',flexWrap:'wrap',gap:4}}>{(tool==='Menu'?(offlineSource?['Search','Bookmarks','Focus']:['Search','Bookmarks','Ask the book','Translate','Recap','Characters','Listen','Focus','Offline reading','Chapter comments']):['Menu']).map(t=><ReaderButton key={t} secondary label={t} onPress={()=>{if(t==='Translate'&&translationSource){setTranslationOpen(true);setTools(false);setAutoScroll(false);setSelection(null)}else if(t==='Focus'){setFocus(true);setTools(false)}else if(t==='Chapter comments'){setCommentTarget({chapter:chapterStart});setTools(false);setAutoScroll(false)}else setTool(t)}}/>)}</View>
             {tool==='Menu'?null:tool==='Search'?<><TextInput value={query} onChangeText={setQuery} placeholder="Find in book" placeholderTextColor={c.muted} style={{color:c.ink,borderWidth:1,borderColor:c.border,padding:10,borderRadius:8}}/><ScrollView style={{maxHeight:140}}>{query.trim().length>1&&pages.map((p,i)=>p.body.toLowerCase().includes(query.trim().toLowerCase())?<ReaderButton key={i} secondary label={p.title+' · Page '+(i+1)} onPress={()=>{setTools(false);void go(i)}}/>:null)}</ScrollView></>:tool==='Bookmarks'?<ScrollView style={{maxHeight:140}}>{marks.length?marks.filter(n=>Number.isInteger(n)&&n>=0&&n<pages.length).map(n=><ReaderButton key={n} secondary label={(pages[n]?.title??'Chapter')+' · Page '+(n+1)} onPress={()=>{setTools(false);void go(n)}}/>):<Text style={{color:c.muted}}>No bookmarks yet.</Text>}</ScrollView>:<><Text style={{color:c.ink,fontWeight:'600'}}>{tool}</Text><Text style={{color:c.muted}}>{tool==='Ask the book'?'Planned: answers limited to your reading position.':tool==='Transitions'?'Planned: page curl, slide, fade and continuous scroll.':tool==='Characters'?'Planned: spoiler-free character directory.':tool==='Recap'?'Planned: recap of previously read chapters.':'This service is not connected yet.'}</Text></>}
           </View>}
           {settings&&<ScrollView style={{maxHeight:340}} contentContainerStyle={{gap:10,padding:12,borderWidth:1,borderColor:c.border,borderRadius:14}}>
@@ -243,6 +283,7 @@ export function ReadingRoom({ book, close,onPageProgress,onChapterFinished,chapt
           >
             <Text style={[typography.caption, { color: c.muted, textAlign:'center', letterSpacing:1.5 }]}>{book.title.toUpperCase()}</Text>
             {offlineSource&&<Text style={{color:c.muted,textAlign:'center'}}>Offline reading · Progress saved on this device</Text>}
+            {localAnnotations&&<Text style={{color:c.muted,textAlign:'center'}}>Private annotations saved on device · sync when online</Text>}
             <Text style={[typography.display, { color: c.ink, textAlign:'center', fontFamily:'PlayfairDisplay_500Medium', marginVertical:12 }]}>{page.title}</Text>
             <Text style={{color:c.accent,textAlign:'center',fontSize:22,marginBottom:12}}>❦</Text>
             <View style={{ gap: 18 }}>
