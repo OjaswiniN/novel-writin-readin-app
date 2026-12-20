@@ -24,7 +24,7 @@ import { createThemedStyles, useAppTheme } from '../shared/design/AppTheme';
 
 export type ReaderTabParamList = {
   Home: undefined;
-  Explore: { all?: boolean } | undefined;
+  Explore: { all?: boolean; personalized?: boolean } | undefined;
   Library: undefined;
   'Notification Feed': undefined;
   Profile: undefined;

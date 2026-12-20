@@ -16,7 +16,7 @@ import {ReaderSearchField} from './ReaderSearchField';
 import {StoryDetails,StoryRow} from './ReaderStoryPreview';
 
 type Sort='newest'|'relevance'|'trending'|'top'|'personalized';
-type Hit=PublishedBook&{score:number;matchedTags?:string[];languageMatch?:boolean;followedAuthor?:boolean};
+type Hit=PublishedBook&{score:number;matchedTags?:string[];languageMatch?:boolean;followedAuthor?:boolean;similarTags?:string[]};
 type Facet={name:string;stories:number};
 type Facets={tags:Facet[];languages:Facet[]};
 type Author={handle:string;displayName:string;bio:string};
@@ -36,7 +36,7 @@ export function LiveExploreScreen(){
   const rank=sort==='top'||sort==='trending';
   const filtered=!!(query.trim()||tag||language||author);
   const actualSort=sort==='personalized'&&filtered?'relevance':sort;
-  useEffect(()=>{if(!params?.all)return;setQuery('');setTag('');setLanguage('');setAuthor(undefined);setTab('stories');setSort('newest');setSelected(undefined);navigation.setParams({all:undefined})},[params?.all,navigation]);
+  useEffect(()=>{if(!params?.all&&!params?.personalized)return;setQuery('');setTag('');setLanguage('');setAuthor(undefined);setTab('stories');setSort(params?.personalized?'personalized':'newest');setSelected(undefined);navigation.setParams({all:undefined,personalized:undefined})},[params?.all,params?.personalized,navigation]);
   useEffect(()=>{let current=true;setFacets({tags:[],languages:[]});setFacetError('');if(token&&focused)javaRequest<Facets>('/reader/discovery/facets',token).then(v=>{if(current)setFacets(v)}).catch(e=>{if(current)setFacetError(String(e))});return()=>{current=false}},[token,focused,reload]);
   async function load(next=false){
     const generation=++epoch.current;setBusy(true);setError('');
@@ -82,12 +82,12 @@ export function LiveExploreScreen(){
         </View>
         <View style={styles.chips}>{sorts.filter(([s])=>s!=='relevance'||query.trim()).map(([s,title])=><View key={s}>{chip(title,()=>{if(s==='personalized'){setQuery('');setTag('');setLanguage('');setAuthor(undefined)}setSort(s)},actualSort===s)}</View>)}</View>
         <View style={styles.header}><Text accessibilityRole="header" style={styles.heading}>{sort==='trending'?'Trending stories':sort==='top'?'Top ranked stories':actualSort==='personalized'?'Recommended for you':query.trim()?'Search results':'Discover stories'}</Text>{chip('Refresh',()=>setReload(v=>v+1))}</View>
-        {actualSort==='personalized'&&<View style={styles.panel}><Text style={styles.muted}>Recommendations use your selected languages, tags and optional author follows.</Text>{chip('Refine recommendations',()=>setEditingPrefs(true))}</View>}
+        {actualSort==='personalized'&&<View style={styles.panel}><Text style={styles.muted}>Recommendations use preferred languages, genres, author-tagged writing styles and optional follows or reading history.</Text>{chip('Refine recommendations',()=>setEditingPrefs(true))}</View>}
         {rank&&<Text style={styles.muted}>{sort==='trending'?'Unique active voters in the last 7 days':'Unique active voters of all time'} · One vote-based score per reader per story. Rankings respect your filters.</Text>}
         {hits.map((hit,i)=><View key={hit.id} style={styles.result}>
           {rank&&<View style={styles.rank}><Ionicons name={i===0?'trophy-outline':'stats-chart-outline'} size={18} color={styles.rankText.color}/><Text style={styles.rankText}>#{i+1}</Text></View>}
           <View style={styles.story}><StoryRow book={mapBook(hit)} onOpen={()=>open(hit)}/>
-          {actualSort==='personalized'&&<Text style={styles.muted}>{[hit.followedAuthor?'Author you follow':'',hit.languageMatch?'Preferred language':'',...(hit.matchedTags??[]).map(t=>'#'+t)].filter(Boolean).join(' · ')||'Explore something new'}</Text>}<View style={styles.chips}>{rank&&<Text style={styles.muted}>{hit.score} {hit.score===1?'voter':'voters'}</Text>}{(hit.tags??[]).slice(0,4).map(t=><Pressable key={t} accessibilityRole="button" accessibilityLabel={'Filter by tag '+t} onPress={()=>setTag(t)}><Text style={styles.smallTag}>#{t}</Text></Pressable>)}</View></View>
+          {actualSort==='personalized'&&<Text style={styles.muted}>{[hit.followedAuthor?'Author you follow':'',hit.languageMatch?'Preferred language':'',...(hit.matchedTags??[]).map(t=>'#'+t),...(hit.similarTags?.length?['Similar to your recent reading: '+hit.similarTags.map(t=>'#'+t).join(', ')]:[])].filter(Boolean).join(' · ')||'Explore something new'}</Text>}<View style={styles.chips}>{rank&&<Text style={styles.muted}>{hit.score} {hit.score===1?'voter':'voters'}</Text>}{(hit.tags??[]).slice(0,4).map(t=><Pressable key={t} accessibilityRole="button" accessibilityLabel={'Filter by tag '+t} onPress={()=>setTag(t)}><Text style={styles.smallTag}>#{t}</Text></Pressable>)}</View></View>
         </View>)}
         {!busy&&!error&&!hits.length&&<Text style={styles.muted}>{rank?'No ranked stories yet for these filters.':'No matching stories.'}</Text>}
       </>:<>

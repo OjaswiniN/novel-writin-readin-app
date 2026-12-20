@@ -1,4 +1,4 @@
-import { javaMode } from '../../data/javaCloud';
+import { javaMode, javaRequest, mapBook, type PublishedBook } from '../../data/javaCloud';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { useNavigation, useIsFocused } from '@react-navigation/native';
@@ -59,6 +59,19 @@ export function ReaderHomeScreen() {
   const [selectedBookId, setSelectedBookId] = useState<string | null>(null);
   const [messagesOpen, setMessagesOpen] = useState(false);
   const [activityOpen,setActivityOpen]=useState(false);
+  const focused=useIsFocused();
+  const token=cloud.session?.token;
+  const [recommended,setRecommended]=useState<Book[]>([]);
+  const [recommendationBusy,setRecommendationBusy]=useState(false);
+  const [recommendationError,setRecommendationError]=useState('');
+  const [recommendationReload,setRecommendationReload]=useState(0);
+  useEffect(()=>{let current=true;setRecommended([]);setRecommendationError('');setRecommendationBusy(!!token&&javaMode&&focused);
+    if(javaMode&&token&&focused)javaRequest<PublishedBook[]>('/reader/recommendations?limit=12',token)
+      .then(rows=>{if(current)setRecommended(rows.map(mapBook))})
+      .catch(e=>{if(current)setRecommendationError(e instanceof Error?e.message:'Unable to load recommendations.')})
+      .finally(()=>{if(current)setRecommendationBusy(false)});
+    return()=>{current=false};
+  },[token,focused,recommendationReload]);
 
   const published = useMemo(() => discoveryBooks(books,!javaMode), [books]);
   const shelves = useMemo(() => getDiscoveryShelves(published), [published]);
@@ -72,7 +85,7 @@ export function ReaderHomeScreen() {
   const unsavedHistory = readingOrder.filter((book) =>
     !book.saved && ((book.lastReadAt ?? 0) > 0 || (book.progress ?? 0) > 0),
   );
-  const selectedBook = published.find((book) => book.id === selectedBookId);
+  const selectedBook = published.find((book) => book.id === selectedBookId) ?? recommended.find(book=>book.id===selectedBookId);
   const demo = published[0]?.id.startsWith('sample-');
   function searchForAuthor(author: string) {
     setAuthorFilter(author);
@@ -131,7 +144,7 @@ export function ReaderHomeScreen() {
               <Text style={styles.actionLabel}>Clear author</Text>
             </Pressable>
           ) : (
-            <Pressable accessibilityRole="button" onPress={() => navigation.navigate('Explore', { all: true })} style={styles.sectionAction}>
+            <Pressable accessibilityRole="button" onPress={() => navigation.navigate('Explore', javaMode&&token?{personalized:true}:{all:true})} style={styles.sectionAction}>
               <Text style={styles.actionLabel}>View all</Text>
               <Ionicons name="arrow-forward" size={16} color={palette.green} />
             </Pressable>
@@ -140,6 +153,8 @@ export function ReaderHomeScreen() {
               <View style={styles.storyList}>
                 {filtered.map((book) => <StoryRow key={book.id} book={book} onOpen={() => setSelectedBookId(book.id)} />)}
               </View>
+            ) : javaMode&&token&&!authorFilter ? (
+              recommendationBusy?<ShelfNotice icon="book-outline" text="Finding stories for you…"/>:recommendationError?<View style={{gap:8}}><ShelfNotice icon="alert-circle-outline" text={recommendationError}/><Pressable accessibilityRole="button" onPress={()=>setRecommendationReload(v=>v+1)} style={styles.sectionAction}><Text style={styles.actionLabel}>Retry recommendations</Text></Pressable></View>:<StoryShelf books={recommended} wide={wide} onOpen={setSelectedBookId} emptyIcon="compass-outline" emptyText="No recommendations match your preferences. Refine them in Explore." largeEmpty/>
             ) : (
               <StoryShelf
                 books={filtered}

@@ -1,6 +1,6 @@
 import {WriterReaderGuide} from './WriterReaderGuide';
 import {useEffect,useState} from 'react';
-import {Text,View} from 'react-native';
+import {Pressable,Text,View} from 'react-native';
 import {useApp} from '../../app/AppProvider';
 import {fetchProfile,javaRequest,type ServerProfile} from '../../data/javaCloud';
 import {WriterTranslationsDialog} from './WriterTranslationsDialog';
@@ -9,6 +9,7 @@ import {CloudAccount} from '../profile/CloudAccount';
 import {Screen} from '../../shared/design/Screen';
 import {Button,Field,row} from '../../shared/design/Controls';
 import {useAppTheme} from '../../shared/design/AppTheme';
+import {styleMoodTags} from '../../shared/discoveryTags';
 import {typography} from '../../shared/design/theme';
 
 type Manuscript={id:string;title:string;description:string;language:string;status:string};
@@ -38,6 +39,7 @@ function CloudWriter({token,name}:{token:string;name:string}){
   const [message,setMessage]=useState('');
   const [analyticsOpen,setAnalyticsOpen]=useState(false);
   const [translationsOpen,setTranslationsOpen]=useState(false);
+  const selectedTags=Array.from(new Set(tags.split(',').map(t=>t.trim().toLowerCase().replace(/^#/, '')).filter(Boolean)));
   const bookPath=current?'/writer/books/'+current.id:'';
   async function refresh(){
     const p=await fetchProfile('writer',token);setProfile(p);
@@ -83,7 +85,11 @@ function CloudWriter({token,name}:{token:string;name:string}){
       <Button secondary label="Story translations" disabled={busy} onPress={()=>setTranslationsOpen(true)}/>
       {translationsOpen&&<WriterTranslationsDialog book={current} chapters={chapters} token={token} onClose={()=>setTranslationsOpen(false)}/>}
       <Field label="Discovery tags (comma-separated)" value={tags} onChangeText={setTags}/>
-      <Text style={{color:colors.muted}}>Add up to 10 genre, mood or theme tags. Unpublish before changing live tags.</Text>
+      <Text style={{color:colors.muted}}>Add up to 10 accurate genre, theme, writing style or mood tags. Unpublish before changing live tags.</Text>
+      <View style={row}>{styleMoodTags.map(tag=>{
+        const selected=selectedTags.includes(tag);
+        return <Pressable key={tag} accessibilityRole="checkbox" accessibilityLabel={tag.replace(/-/g,' ')} accessibilityState={{checked:selected}} disabled={busy||current.status==='published'||(!selected&&selectedTags.length>=10)} onPress={()=>setTags((selected?selectedTags.filter(t=>t!==tag):[...selectedTags,tag]).join(', '))} style={{borderWidth:1,borderColor:selected?colors.accent:colors.border,backgroundColor:selected?colors.accentSoft:colors.surface,borderRadius:20,padding:10}}><Text style={{color:selected?colors.accent:colors.ink}}>{selected?'✓ ':''}{tag.replace(/-/g,' ')}</Text></Pressable>
+      })}</View>
       <Button secondary label="Save discovery tags" disabled={busy||current.status==='published'} onPress={()=>void run(async()=>{
         const values=Array.from(new Set(tags.split(',').map(t=>t.trim().toLowerCase().replace(/^#/, '')).filter(Boolean)));
         if(values.length>10||values.some(t=>t.length>40))throw Error('Use up to 10 tags, each 40 characters or fewer.');

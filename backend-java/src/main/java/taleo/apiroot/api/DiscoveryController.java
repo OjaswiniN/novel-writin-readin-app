@@ -23,12 +23,12 @@ class DiscoveryController {
     record BookResult(UUID id,String title,String description,String language,String authorHandle,String authorName,
         OffsetDateTime publishedAt,int score,List<String> tags) {}
     record Recommendation(UUID id,String title,String description,String language,String authorHandle,String authorName,
-        OffsetDateTime publishedAt,int score,List<String> tags,List<String> matchedTags,boolean languageMatch,boolean followedAuthor) {}
+        OffsetDateTime publishedAt,int score,List<String> tags,List<String> matchedTags,boolean languageMatch,boolean followedAuthor,List<String> similarTags) {}
     record AuthorResult(String handle,String displayName,String bio) {}
     record Tags(@NotNull @Size(max=10) List<@NotBlank @Size(max=40) String> tags) {}
     record Preferences(@NotNull @Size(max=10) List<@NotBlank @Size(max=35) @Pattern(regexp="[a-zA-Z]{2,8}(-[a-zA-Z0-9]{1,8})*") String> languages,
         @NotNull @Size(max=20) List<@NotBlank @Size(max=40) String> tags,@NotNull Boolean useFollowing,
-        @NotNull Boolean hideStarted,@NotNull Boolean languageOnly,@NotBlank @Size(max=80) String timezone) {}
+        @NotNull Boolean hideStarted,@NotNull Boolean languageOnly,@NotBlank @Size(max=80) String timezone,Boolean useReadingHistory) {}
     record Streak(int currentDays,int longestDays,long totalDays,String timezone) {}
     record ActivitySettings(@NotNull @Min(0) @Max(7) Integer weeklyGoalDays,@NotBlank @Size(max=80) String timezone) {}
     record ActivitySummary(LocalDate today,LocalDate weekStart,int activeDaysThisWeek,ActivitySettings settings,Streak streak,
@@ -169,9 +169,9 @@ class DiscoveryController {
 
     @GetMapping("/reader/discovery/preferences")
     Preferences preferences(@AuthenticationPrincipal UUID account) {
-        var rows=jdbc.query("select languages,tags,use_following,hide_started,language_only,timezone from reader_discovery_preferences where account_id=?",
-            (rs,n)->new Preferences(strings(rs.getArray(1)),strings(rs.getArray(2)),rs.getBoolean(3),rs.getBoolean(4),rs.getBoolean(5),rs.getString(6)),account);
-        return rows.isEmpty()?new Preferences(List.of(),List.of(),true,false,false,"UTC"):rows.getFirst();
+        var rows=jdbc.query("select languages,tags,use_following,hide_started,language_only,timezone,use_reading_history from reader_discovery_preferences where account_id=?",
+            (rs,n)->new Preferences(strings(rs.getArray(1)),strings(rs.getArray(2)),rs.getBoolean(3),rs.getBoolean(4),rs.getBoolean(5),rs.getString(6),rs.getBoolean(7)),account);
+        return rows.isEmpty()?new Preferences(List.of(),List.of(),true,false,false,"UTC",false):rows.getFirst();
     }
 
     @PutMapping("/reader/discovery/preferences")
@@ -181,13 +181,15 @@ class DiscoveryController {
         if(input.languageOnly()&&languages.isEmpty())throw error(HttpStatus.BAD_REQUEST,"Select at least one language");
         jdbc.update(con->{
             var ps=con.prepareStatement("""
-                insert into reader_discovery_preferences(account_id,languages,tags,use_following,hide_started,language_only,timezone)
-                values (?,?,?,?,?,?,?) on conflict(account_id) do update set languages=excluded.languages,tags=excluded.tags,
-                use_following=excluded.use_following,hide_started=excluded.hide_started,language_only=excluded.language_only,timezone=excluded.timezone
+                insert into reader_discovery_preferences(account_id,languages,tags,use_following,hide_started,language_only,timezone,use_reading_history)
+                values (?,?,?,?,?,?,?,?) on conflict(account_id) do update set languages=excluded.languages,tags=excluded.tags,
+                use_following=excluded.use_following,hide_started=excluded.hide_started,language_only=excluded.language_only,timezone=excluded.timezone,
+                use_reading_history=coalesce(?,reader_discovery_preferences.use_reading_history)
                 """);
             ps.setObject(1,account);ps.setArray(2,con.createArrayOf("varchar",languages.toArray(String[]::new)));
             ps.setArray(3,con.createArrayOf("varchar",tags.toArray(String[]::new)));ps.setBoolean(4,input.useFollowing());
-            ps.setBoolean(5,input.hideStarted());ps.setBoolean(6,input.languageOnly());ps.setString(7,input.timezone());return ps;
+            ps.setBoolean(5,input.hideStarted());ps.setBoolean(6,input.languageOnly());ps.setString(7,input.timezone());ps.setBoolean(8,Boolean.TRUE.equals(input.useReadingHistory()));
+            ps.setObject(9,input.useReadingHistory(),java.sql.Types.BOOLEAN);return ps;
         });
         return preferences(account);
     }
@@ -201,12 +203,26 @@ class DiscoveryController {
             with prefs as (
                 select coalesce(p.languages,'{}'::varchar[]) as languages,coalesce(p.tags,'{}'::varchar[]) as tags,
                 coalesce(p.use_following,true) as use_following,coalesce(p.hide_started,false) as hide_started,
-                coalesce(p.language_only,false) as language_only
+                coalesce(p.language_only,false) as language_only,coalesce(p.use_reading_history,false) as use_history,a.id as reader_id
                 from (select cast(? as uuid) as id) a left join reader_discovery_preferences p on p.account_id=a.id
+            ), recent as (
+                -- One bounded, account-scoped lookup using reading_progress_recent_idx.
+                select r.book_id
+                from prefs p join reading_progress r on r.account_id=p.reader_id
+                join books b on b.id=r.book_id join accounts a on a.id=b.author_id
+                where p.use_history and r.position>0 and r.updated_at>=now()-interval '90 days'
+                and b.status='published' and b.moderation_state='clear' and a.status='active'
+                and not exists(select 1 from account_blocks ab where
+                    (ab.blocker=p.reader_id and ab.blocked=b.author_id) or (ab.blocked=p.reader_id and ab.blocker=b.author_id))
+                order by r.updated_at desc,r.book_id desc limit 30
+            ), affinity as (
+                select t.tag,count(*) as frequency from recent r join book_tags t on t.book_id=r.book_id
+                group by t.tag order by count(*) desc,t.tag limit 20
             ), signals as (
                 select b.id,b.title,b.description,b.language,wp.handle,wp.display_name,b.published_at,
                 array(select t.tag from book_tags t where t.book_id=b.id order by t.tag) as tags,
                 array(select t.tag from book_tags t where t.book_id=b.id and t.tag=any(p.tags) order by t.tag) as matched_tags,
+                array(select t.tag from book_tags t join affinity af on af.tag=t.tag where t.book_id=b.id and not(t.tag=any(p.tags)) order by t.tag) as similar_tags,
                 lower(b.language)=any(p.languages) as language_match,
                 (p.use_following and exists(select 1 from profile_follows f where f.follower_account=?
                     and f.follower_role='reader' and f.target_account=b.author_id and f.target_role='writer')) as followed_author
@@ -216,8 +232,9 @@ class DiscoveryController {
                 and (not p.hide_started or not exists(select 1 from reading_progress r where r.account_id=? and r.book_id=b.id and r.position>0))
                 and not exists(select 1 from account_blocks ab where (ab.blocker=? and ab.blocked=b.author_id) or (ab.blocked=? and ab.blocker=b.author_id))
             ), candidate as (
-                select *, (3*cardinality(matched_tags)+case when language_match then 2 else 0 end
-                    +case when followed_author then 4 else 0 end)::int as score from signals
+                select *, ((3*cardinality(matched_tags)+case when language_match then 2 else 0 end
+                    +case when followed_author then 4 else 0 end + least(6,cardinality(similar_tags))) * 100000
+                    + floor(extract(epoch from published_at)/86400))::int as score from signals
             ) select * from candidate where true
             """;
         var args=new java.util.ArrayList<Object>(List.of(account,account,account,account,account,account));
@@ -226,7 +243,7 @@ class DiscoveryController {
         return jdbc.query(sql+" order by score desc,id desc limit ?",(rs,n)->new Recommendation(
             rs.getObject("id",UUID.class),rs.getString("title"),rs.getString("description"),rs.getString("language"),
             rs.getString("handle"),rs.getString("display_name"),rs.getObject("published_at",OffsetDateTime.class),rs.getInt("score"),
-            strings(rs.getArray("tags")),strings(rs.getArray("matched_tags")),rs.getBoolean("language_match"),rs.getBoolean("followed_author")),args.toArray());
+            strings(rs.getArray("tags")),strings(rs.getArray("matched_tags")),rs.getBoolean("language_match"),rs.getBoolean("followed_author"),strings(rs.getArray("similar_tags"))),args.toArray());
     }
 
     @GetMapping("/reader/activity/settings")

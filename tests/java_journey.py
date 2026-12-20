@@ -437,6 +437,51 @@ a=call("/auth/login",method="POST",body={"loginName":disposable,"password":new_p
 call("/account/delete",a,"POST",{"password":new_password,"confirmation":"DELETE"})
 expect_http(401,"/account",a)
 expect_http(401,"/auth/login",method="POST",body={"loginName":disposable,"password":new_password})
+# Personalized recommendations: explicit tags and opt-in account-local reading affinity.
+prefs=call("/reader/discovery/preferences",reader_token)
+assert prefs["useReadingHistory"] is False
+rec_author="rec_"+suffix
+rec_token=register(rec_author)
+call("/profiles/writer",rec_token,"PUT",{"handle":rec_author,"displayName":"Recommendation author","bio":""})
+def recommendation_book(title,tags,language="en"):
+    candidate=call("/writer/books",rec_token,"POST",{"title":title,"description":"A recommendation candidate","language":language})["id"]
+    call("/writer/books/"+candidate+"/tags",rec_token,"PUT",{"tags":tags})
+    ch=call("/writer/books/"+candidate+"/chapters",rec_token,"POST",{"title":"Opening","body":"A public page."})["id"]
+    call("/writer/books/"+candidate+"/chapters/"+ch+"/publish",rec_token,"POST",{"expectedRevision":1})
+    call("/writer/books/"+candidate+"/publish",rec_token,"POST")
+    return candidate
+related=recommendation_book("Related storytelling",["found-family","lyrical"])
+unrelated=recommendation_book("Different storytelling",["romance"],"hi")
+def recs(auth=reader_token):
+    return {x["id"]:x for x in call("/reader/recommendations?limit=100",auth)}
+assert recs()[related]["similarTags"]==[]
+assert recs()[unrelated]["similarTags"]==[]
+enabled={**prefs,"useReadingHistory":True,"hideStarted":True,"useFollowing":False}
+call("/reader/discovery/preferences",reader_token,"PUT",enabled)
+ranked=recs()
+assert book not in ranked
+assert ranked[related]["similarTags"]==["found-family"],ranked[related]
+assert ranked[related]["score"]>ranked[unrelated]["score"]
+assert ranked[unrelated]["similarTags"]==[]
+# No inference from another account's reading history.
+isolated=register("rec_reader_"+suffix)
+call("/profiles/reader",isolated,"PUT",{"handle":"rec_reader_"+suffix,"displayName":"Isolated reader","bio":""})
+call("/reader/discovery/preferences",isolated,"PUT",{**enabled,"languages":[],"tags":[]})
+assert recs(isolated)[related]["similarTags"]==[]
+# Explicit mood/style tags and language-only filters remain independently controllable.
+call("/reader/discovery/preferences",reader_token,"PUT",{**enabled,"tags":["lyrical"],"languageOnly":True})
+ranked=recs()
+assert ranked[related]["matchedTags"]==["lyrical"]
+assert unrelated not in ranked
+# Turning history off removes its effect immediately without deleting reading progress.
+call("/reader/discovery/preferences",reader_token,"PUT",{**prefs,"useReadingHistory":False})
+assert recs()[related]["similarTags"]==[]
+assert call("/reader/progress/"+book,reader_token)["position"]>0
+ordered=call("/reader/recommendations?limit=100",reader_token)
+first=call("/reader/recommendations?limit=1",reader_token)[0]
+assert first==ordered[0]
+assert call("/reader/recommendations?limit=1&afterScore="+str(first["score"])+"&afterId="+first["id"],reader_token)==ordered[1:2]
+
 # Release feed: a follow is role-specific, notifications respect preferences,
 # and no draft, blocked author or unpublished story appears.
 feed="/social/reader/following/publications"

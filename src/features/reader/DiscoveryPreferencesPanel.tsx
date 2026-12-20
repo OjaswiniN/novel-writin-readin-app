@@ -3,9 +3,10 @@ import {Pressable,Switch,Text,View} from 'react-native';
 import {useApp} from '../../app/AppProvider';
 import {javaRequest} from '../../data/javaCloud';
 import {Button,Field,row} from '../../shared/design/Controls';
+import {styleMoodTags as stylesAndMoods} from '../../shared/discoveryTags';
 import {useAppTheme} from '../../shared/design/AppTheme';
 
-type Preferences={languages:string[];tags:string[];useFollowing:boolean;hideStarted:boolean;languageOnly:boolean;timezone:string};
+type Preferences={languages:string[];tags:string[];useFollowing:boolean;hideStarted:boolean;languageOnly:boolean;timezone:string;useReadingHistory:boolean};
 type Facets={tags:{name:string}[];languages:{name:string}[]};
 const languageNames:Record<string,string>={en:'English',hi:'Hindi',bn:'Bengali',gu:'Gujarati',mr:'Marathi',ta:'Tamil',te:'Telugu',ur:'Urdu',pa:'Punjabi',es:'Spanish',fr:'French',ja:'Japanese',ko:'Korean',de:'German',pt:'Portuguese',ar:'Arabic',zh:'Chinese'};
 const starterTags=['romance','fantasy','mystery','thriller','poetry','historical-fiction','science-fiction','horror','comedy','biography','found-family','slow-burn'];
@@ -46,13 +47,13 @@ export function DiscoveryPreferencesPanel({onSaved}:{onSaved?:()=>void}){
     const selected=!!prefs?.[key].includes(value);
     return <Pressable key={value} accessibilityRole="checkbox" accessibilityLabel={label} accessibilityState={{checked:selected}} disabled={busy} onPress={()=>toggle(key,value)} style={{minHeight:42,justifyContent:'center',borderRadius:22,paddingHorizontal:14,paddingVertical:8,borderWidth:1,borderColor:selected?c.accent:c.border,backgroundColor:selected?c.accentSoft:c.surface}}><Text style={{color:selected?c.accent:c.ink,fontWeight:selected?'700':'400'}}>{selected?'✓ ':''}{label}</Text></Pressable>
   }
-  function choice(title:string,detail:string,key:'useFollowing'|'hideStarted'|'languageOnly',disabled=false){
-    return <View style={{flexDirection:'row',alignItems:'center',gap:12,paddingVertical:10,borderBottomWidth:1,borderColor:c.border}}><View style={{flex:1}}><Text style={{color:c.ink,fontWeight:'600'}}>{title}</Text><Text style={{color:c.muted,fontSize:13,lineHeight:19}}>{detail}</Text></View><Switch accessibilityLabel={title} value={!!prefs?.[key]} disabled={busy||disabled} onValueChange={v=>update(key==='useFollowing'?{useFollowing:v}:key==='hideStarted'?{hideStarted:v}:{languageOnly:v})}/></View>
+  function choice(title:string,detail:string,key:'useFollowing'|'hideStarted'|'languageOnly'|'useReadingHistory',disabled=false){
+    return <View style={{flexDirection:'row',alignItems:'center',gap:12,paddingVertical:10,borderBottomWidth:1,borderColor:c.border}}><View style={{flex:1}}><Text style={{color:c.ink,fontWeight:'600'}}>{title}</Text><Text style={{color:c.muted,fontSize:13,lineHeight:19}}>{detail}</Text></View><Switch accessibilityLabel={title} value={!!prefs?.[key]} disabled={busy||disabled} onValueChange={v=>update({[key]:v})}/></View>
   }
   if(!token)return <Text style={{color:c.muted}}>Sign in to personalize discovery.</Text>;
   if(!prefs)return <View style={{gap:10}}><Text accessibilityLiveRegion="polite" style={{color:c.muted}}>{busy?'Loading preferences…':error||'Preferences unavailable.'}</Text>{!busy&&<Button secondary label="Retry preferences" onPress={()=>setReload(v=>v+1)}/>}</View>;
   const languages=unique([...prefs.languages,...Object.keys(languageNames),...facets.languages.map(l=>l.name)]);
-  const tags=unique([...prefs.tags,...facets.tags.map(t=>t.name),...starterTags]);
+  const tags=unique([...prefs.tags,...facets.tags.map(t=>t.name),...starterTags]).filter(t=>!stylesAndMoods.includes(t));
   return <View style={{gap:14}}>
     <Text style={{color:c.ink,fontWeight:'700',fontSize:18}}>Make discovery yours</Text>
     <Text style={{color:c.muted,lineHeight:21}}>These preferences affect For you only. All published stories remain available through search, tags and rankings. Your choices are not displayed publicly.</Text>
@@ -63,16 +64,20 @@ export function DiscoveryPreferencesPanel({onSaved}:{onSaved?:()=>void}){
     <Text style={{color:c.ink,fontWeight:'700'}}>Genres & story tags · {prefs.tags.length}/20</Text>
     <View style={row}>{tags.slice(0,allTags?tags.length:Math.max(16,prefs.tags.length)).map(v=>chip('#'+v,v,'tags'))}</View>
     {tags.length>16&&<Button secondary label={allTags?'Show fewer tags':'Show more tags'} disabled={busy} onPress={()=>setAllTags(v=>!v)}/>}
+    <Text style={{color:c.ink,fontWeight:'700'}}>Writing style & mood</Text>
+    <Text style={{color:c.muted,fontSize:13}}>Matches tags chosen by authors, included in your 20-tag limit.</Text>
+    <View style={row}>{stylesAndMoods.map(v=>chip(v.replace(/-/g,' '),v,'tags'))}</View>
     <Field label="Other story tag" placeholder="e.g. mythology" value={tagText} onChangeText={setTagText} maxLength={40} editable={!busy}/>
     <Button secondary label="Add tag" disabled={busy||!tagText.trim()} onPress={()=>custom('tags')}/>
     <View style={{padding:14,borderColor:c.border,borderWidth:1,borderRadius:14,backgroundColor:c.surface}}>
       {choice('Prioritize followed authors','Boost stories from the writers you follow.','useFollowing')}
       {choice('Only preferred languages','Exclude other languages from For you.', 'languageOnly',!prefs.languages.length)}
+      {choice('Use my reading history','Optional: match tags from up to 30 recently started stories within 90 days. Your history stays private.','useReadingHistory')}
       {choice('Hide already-started stories','Use your private reading progress only to exclude stories already started in For you.','hideStarted')}
     </View>
     {!!error&&<Text accessibilityRole="alert" style={{color:c.ink}}>{error}</Text>}
     {!!notice&&<Text accessibilityLiveRegion="polite" style={{color:c.accent}}>{notice}</Text>}
     <Button label={busy?'Saving…':'Save discovery preferences'} disabled={busy||!dirty} onPress={()=>void save()}/>
-    <Button secondary label="Reset recommendation choices" disabled={busy} onPress={()=>update({languages:[],tags:[],useFollowing:false,hideStarted:false,languageOnly:false})}/>
+    <Button secondary label="Reset recommendation choices" disabled={busy} onPress={()=>update({languages:[],tags:[],useFollowing:false,hideStarted:false,languageOnly:false,useReadingHistory:false})}/>
   </View>
 }
