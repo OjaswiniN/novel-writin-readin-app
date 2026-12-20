@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { paragraphs } from '../writer/paragraphs';
+import { LiveCommentPanel, paragraphRange } from './LiveCommentPanel';
 import type { Chapter } from '../../shared/types/domain';
 import { useState, useEffect, useRef, type ReactNode, type ComponentRef } from 'react';
 import { Modal, ScrollView, Text, View, Pressable, TextInput, Animated, AccessibilityInfo, KeyboardAvoidingView, Platform, useWindowDimensions } from 'react-native';
@@ -176,7 +177,7 @@ export function ReadingRoom({ book, close,onPageProgress,onChapterFinished,chapt
             <View style={{flexDirection:'row',gap:12}}>{['#F6E3A0','#E9B8CD','#C8DDB6','#C9B8E8','#B8DCE8'].map(color=><Pressable key={color} accessibilityLabel={'Highlight '+color} disabled={annotationBusy} onPress={()=>void saveAnnotation('Highlights',color)} style={{width:30,height:30,borderRadius:15,backgroundColor:color,borderWidth:1,borderColor:c.border}}/>)}</View>
             <TextInput value={note} onChangeText={setNote} placeholder="Private note or vocabulary word" placeholderTextColor={c.muted} style={{color:c.ink,borderColor:c.border,borderWidth:1,borderRadius:8,padding:8}}/>
             <View style={{flexDirection:'row',flexWrap:'wrap'}}><ReaderButton secondary disabled={annotationBusy} label="Save quote" onPress={()=>void saveAnnotation('Quotes')}/><ReaderButton secondary disabled={annotationBusy||!note.trim()} label="Save note" onPress={()=>void saveAnnotation('Notes')}/><ReaderButton secondary disabled={annotationBusy||!note.trim()} label="Save vocabulary" onPress={()=>void saveAnnotation('Vocabulary')}/></View>
-            <ReaderButton secondary label="Paragraph comments" onPress={()=>{setCommentTarget({chapter:chapterStart,paragraph:page.start+':'+selection.index});setSelection(null);setAutoScroll(false)}}/>
+            <ReaderButton secondary disabled={!selection.text.trim()} label="Paragraph comments" onPress={()=>{setCommentTarget({chapter:chapterStart,paragraph:page.start+':'+selection.index});setSelection(null);setAutoScroll(false)}}/>
             {!!annotationStatus&&<Text style={{color:c.muted}}>{annotationStatus}</Text>}
           </View>}
           <Animated.View style={{flex:1,opacity:motion,transform:[{translateX:transition==='Slide'&&!reduced?motion.interpolate({inputRange:[0,1],outputRange:[18,0]}):0}]}}>
@@ -242,14 +243,16 @@ export function ReadingRoom({ book, close,onPageProgress,onChapterFinished,chapt
                       {text}
                     </Text>
                   ))}
-                </Text>{inlineComments&&!focus&&<Pressable accessibilityRole="button" accessibilityLabel={'Comments for paragraph '+(i+1)} onPress={()=>{setCommentTarget({chapter:chapterStart,paragraph:page.start+':'+i});setAutoScroll(false)}} style={{padding:8}}><Ionicons name="chatbubble-outline" size={16} color={c.accent}/></Pressable>}</View>
+                </Text>{inlineComments&&!focus&&runs.some(r=>r.text.trim())&&<Pressable accessibilityRole="button" accessibilityLabel={'Comments for paragraph '+(i+1)} onPress={()=>{setCommentTarget({chapter:chapterStart,paragraph:page.start+':'+i});setAutoScroll(false)}} style={{padding:8}}><Ionicons name="chatbubble-outline" size={16} color={c.accent}/></Pressable>}</View>
               ))}
             </View>
           </ScrollView>
           {ruler&&<View pointerEvents="none" style={{position:'absolute',top:'45%',left:0,right:0,height:36,borderTopWidth:1,borderBottomWidth:1,borderColor:c.accent,backgroundColor:'#9271B018'}}/>}
           </Animated.View>
           {!focus&&<ReaderButton secondary label="Chapter comments" onPress={()=>{setCommentTarget({chapter:chapterStart});setAutoScroll(false)}}/>}
-          {commentTarget&&<CommentDraftPanel key={(cloud.session?.id??'guest')+'/'+book.id+'/'+commentTarget.chapter+'/'+(commentTarget.paragraph??'chapter')} account={cloud.session?.id} storageId={book.id+'/'+commentTarget.chapter+'/'+(commentTarget.paragraph??'chapter')} paragraph={!!commentTarget.paragraph} colors={c} close={()=>setCommentTarget(null)}/>}
+          {commentTarget&&(onPageProgress&&page.chapter.id&&page.chapter.revision&&cloud.session?.token
+            ? <LiveCommentPanel key={page.chapter.id+'/'+page.chapter.revision+'/'+(commentTarget.paragraph??'chapter')} bookId={book.id} chapterId={page.chapter.id} revision={page.chapter.revision} range={commentTarget.paragraph?paragraphRange(page.chapter.body,page.start,page.body,Number(commentTarget.paragraph.split(':')[1])):undefined} colors={c} close={()=>setCommentTarget(null)}/>
+            : <CommentDraftPanel key={(cloud.session?.id??'guest')+'/'+book.id+'/'+commentTarget.chapter+'/'+(commentTarget.paragraph??'chapter')} account={cloud.session?.id} storageId={book.id+'/'+commentTarget.chapter+'/'+(commentTarget.paragraph??'chapter')} paragraph={!!commentTarget.paragraph} colors={c} close={()=>setCommentTarget(null)}/>)}
           {autoScroll&&<ReaderButton secondary label="Pause auto-scroll" onPress={()=>setAutoScroll(false)}/>}
           {!!error && <Text style={{ color: c.ink }}>{error}</Text>}
           <View style={{flexDirection:'row',gap:3,height:4}}>{pages.map((p,i)=>p.start===0?<View key={i} style={{flex:1,height:4,backgroundColor:i<=position?c.accent:c.border,borderRadius:2}}/>:null)}</View>
