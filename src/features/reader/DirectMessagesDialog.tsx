@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { javaMode } from '../../data/javaCloud';
+import { LiveMessagesDialog } from './LiveMessagesDialog';
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { typography } from '../../shared/design/theme';
@@ -10,7 +12,7 @@ type Filter = typeof filters[number];
 type GroupSettings = { description:string; admins:string[]; posting:'Everyone'|'Admins'; invitations:'Admins'|'Everyone'; muted:boolean; pinned?:number };
 const defaultGroup:GroupSettings={description:'',admins:[],posting:'Everyone',invitations:'Admins',muted:false};
 
-export function DirectMessagesDialog({ onClose, premiumMessaging = false }: { onClose: () => void; premiumMessaging?: boolean }) {
+function PreviewMessagesDialog({ onClose, premiumMessaging = false }: { onClose: () => void; premiumMessaging?: boolean }) {
   const { palette } = useAppTheme();
   const [filter, setFilter] = useState<Filter>('All');
   const [search, setSearch] = useState('');
@@ -127,4 +129,8 @@ export function DirectMessagesDialog({ onClose, premiumMessaging = false }: { on
       </View>
     </ReaderDialog>
   );
+}
+
+export function DirectMessagesDialog(props:{onClose:()=>void;premiumMessaging?:boolean}) {
+  return javaMode?<LiveMessagesDialog onClose={props.onClose}/>:<PreviewMessagesDialog {...props}/>;
 }
