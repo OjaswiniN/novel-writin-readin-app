@@ -1,3 +1,6 @@
+import {useNarration} from './useNarration';
+import {NarrationPanel} from './NarrationPanel';
+import {useSleepTimer,timerLabel} from './useSleepTimer';
 import {useEffect,useRef,useState} from 'react';
 import {ScrollView,Text,View,Pressable} from 'react-native';
 import {javaRequest} from '../../data/javaCloud';
@@ -12,6 +15,9 @@ export function ChapterTranslationView({bookId,chapterId,revision,colors:c,fontS
   const {cloud}=useApp();const token=cloud.session?.token;
   const path='/reader/books/'+bookId+'/chapters/'+chapterId;
   const [options,setOptions]=useState<Options>();const [selected,setSelected]=useState('');const [result,setResult]=useState<Translation>();const [busy,setBusy]=useState(false);const [error,setError]=useState('');const [reload,setReload]=useState(0);const [polls,setPolls]=useState(0);
+  const audio=useNarration(cloud.session?.id??'local',result?.targetLanguage??selected??'en');
+  const sleep=useSleepTimer(()=>audio.stop());
+  const [narrationOpen,setNarrationOpen]=useState(false);
   const epoch=useRef(0);
   useEffect(()=>{
     const id=++epoch.current;setOptions(undefined);setSelected('');setResult(undefined);setError('');setBusy(true);setPolls(0);
@@ -20,6 +26,7 @@ export function ChapterTranslationView({bookId,chapterId,revision,colors:c,fontS
     return()=>{epoch.current++}
   },[token,path,revision,reload]);
   async function openLanguage(language:string,request=false){
+    audio.stop();sleep.start(0);setNarrationOpen(false);
     const id=++epoch.current;setSelected(language);setResult(undefined);setBusy(true);setError('');
     try{const data=await javaRequest<Translation>(path+'/translations/'+language,token,request?'POST':'GET');if(id===epoch.current){if(data.sourceRevision!==revision)throw Error('This chapter was updated. Reopen the original chapter.');setResult(data)}}
     catch(e){if(id===epoch.current)setError(e instanceof Error?e.message:String(e))}
@@ -37,9 +44,12 @@ export function ChapterTranslationView({bookId,chapterId,revision,colors:c,fontS
       {result?.status==='ready'&&result.title&&result.body!=null?<View style={{gap:12}}>
         <Text style={{color:c.accent,fontWeight:'600'}}>{translationLanguageName(result.targetLanguage)} · {result.origin==='author'?'Author translation':'AI translation (may contain errors)'}</Text>
         <Text style={{color:c.ink,fontSize:fontSize+5,fontWeight:'700'}}>{result.title}</Text>
+        {button(narrationOpen?'Hide narration controls':'Listen to translation',()=>setNarrationOpen(v=>!v))}
+        {(narrationOpen||audio.status==='playing'||audio.status==='paused')&&<NarrationPanel audio={audio} colors={c} text={result.body} compact={!narrationOpen}/>}
+        {narrationOpen&&<><Text style={{color:c.muted}}>Sleep timer {sleep.deadline?'· '+timerLabel(sleep.remaining):'· Off'}</Text><View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>{[0,5,15,30,60].map(m=><View key={m}>{button(m?m+' min':'Cancel timer',()=>sleep.start(m))}</View>)}</View></>}
         <Text selectable style={{color:c.ink,fontSize,lineHeight:fontSize*1.8,writingDirection:['ar','ur'].includes(result.targetLanguage)?'rtl':'auto'}}>{result.body}</Text>
         <Text style={{color:c.muted}}>Inline comments, highlights and original-page progress remain attached to the original text. Finish only after reading this chapter.</Text>
-        {button('Finish translated chapter',onFinish)}{button('Choose another language',()=>{setResult(undefined);setSelected('');setPolls(0)})}
+        {button('Finish translated chapter',onFinish)}{button('Choose another language',()=>{audio.stop();sleep.start(0);setNarrationOpen(false);setResult(undefined);setSelected('');setPolls(0)})}
       </View>:<>
         <Text style={{color:c.muted}}>Original text and annotations are preserved. Choose an available translation of this published chapter.</Text>
         {options&&<>

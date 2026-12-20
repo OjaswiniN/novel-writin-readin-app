@@ -1,3 +1,6 @@
+import {useNarration} from './useNarration';
+import {NarrationPanel} from './NarrationPanel';
+import {useSleepTimer,timerLabel} from './useSleepTimer';
 import {ReaderToolsPanel,type SearchHit} from './ReaderToolsPanel';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -32,13 +35,15 @@ export function ReadingRoom({ book, close,onPageProgress,onChapterFinished,chapt
   const readingToken=offlineSource?undefined:cloud.session?.token;
   const { colors: base } = useAppTheme();
   const [paper,setPaper]=useState('White');
+  const [highContrast,setHighContrast]=useState(false);
+  const [letterSpace,setLetterSpace]=useState(0);
   const [settings,setSettings]=useState(false);
   const [contents,setContents]=useState(false);
   const [font,setFont]=useState('Original');
   const [line,setLine]=useState(0);
   const [margin,setMargin]=useState(8);
   const papers:Record<string,{surface:string;ink:string;muted:string;accent:string;border:string}>={White:{surface:'#FFFFFF',ink:'#20202B',muted:'#625E68',accent:'#604080',border:'#DDD8E0'},Sepia:{surface:'#F4E9D5',ink:'#392C20',muted:'#75614C',accent:'#805735',border:'#D9C7AD'},Lavender:{surface:'#F1EAF7',ink:'#30213F',muted:'#665775',accent:'#704B92',border:'#D8CBE6'},Midnight:{surface:'#181923',ink:'#E8E4EF',muted:'#B9B3C8',accent:'#C9A8F2',border:'#393748'}};
-  const c={...base,...(papers[paper]??papers.White)};
+  const c={...base,...(papers[paper]??papers.White),...(highContrast?(paper==='Midnight'?{surface:'#000000',ink:'#FFFFFF',muted:'#E5E5E5',accent:'#F2D7FF',border:'#FFFFFF'}:{surface:'#FFFFFF',ink:'#000000',muted:'#292929',accent:'#442065',border:'#333333'}):{})};
   function ReaderButton({label,onPress,disabled=false,secondary=false}:{label:string;onPress:()=>void;disabled?:boolean;secondary?:boolean}){
     return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={{minHeight:44,justifyContent:'center',paddingHorizontal:12,borderRadius:10,backgroundColor:secondary?'transparent':c.accent,opacity:disabled?0.35:1}}><Text style={{color:secondary?c.ink:paper==='Midnight'?'#181923':'#FFFFFF',fontSize:13,fontWeight:'600'}}>{label}</Text></Pressable>
   }
@@ -142,7 +147,7 @@ export function ReadingRoom({ book, close,onPageProgress,onChapterFinished,chapt
   const [swipe,setSwipe]=useState(true);
   const [autoScroll,setAutoScroll]=useState(false);
   const [scrollSpeed,setScrollSpeed]=useState(24);
-  const [sleepMinutes,setSleepMinutes]=useState(0);
+  const [autoNarrateNext,setAutoNarrateNext]=useState(false);
   const [ruler,setRuler]=useState(false);
   const [continuous,setContinuous]=useState(false);
   const [settingSection,setSettingSection]=useState('');
@@ -153,12 +158,12 @@ export function ReadingRoom({ book, close,onPageProgress,onChapterFinished,chapt
   const motion=useRef(new Animated.Value(1)).current;
   const globalPrefKey='@taleo/reading-defaults/'+(readingAccount??'local');
   const prefKey='@taleo/reading-appearance/'+(readingAccount??'local')+'/'+book.id;
-  useEffect(()=>{let active=true;setPrefsReady(false);setPaper('White');setFont('Original');setLine(0);setMargin(8);setSize(19);setTransition('Fade');Promise.all([AsyncStorage.getItem(globalPrefKey),AsyncStorage.getItem(prefKey)]).then(([defaults,raw])=>{if(!active)return;const p={...JSON.parse(defaults??'{}'),...JSON.parse(raw??'{}')};if(['Original','White','Sepia','Lavender','Midnight'].includes(p.paper))setPaper(p.paper);if(['Original','Serif','Sans','Mono'].includes(p.font))setFont(p.font);if([0,1.4,1.8,2.2].includes(p.line))setLine(p.line);if([8,24,40].includes(p.margin))setMargin(p.margin);if(typeof p.size==='number'&&p.size>=15&&p.size<=31)setSize(p.size);if(['None','Fade','Slide'].includes(p.transition))setTransition(p.transition);setPrefsReady(true)}).catch(()=>{if(active)setPrefsError('Appearance preferences could not load.')});return()=>{active=false}},[prefKey,globalPrefKey]);
-  useEffect(()=>{if(prefsReady)AsyncStorage.setItem(prefKey,JSON.stringify({paper,font,line,margin,size,transition})).catch(()=>setPrefsError('Appearance preferences could not save.'))},[prefKey,prefsReady,paper,font,line,margin,size,transition]);
+  useEffect(()=>{let active=true;setPrefsReady(false);setPaper('White');setFont('Original');setLine(0);setMargin(8);setSize(19);setTransition('Fade');setHighContrast(false);setLetterSpace(0);setRuler(false);Promise.all([AsyncStorage.getItem(globalPrefKey),AsyncStorage.getItem(prefKey)]).then(([defaults,raw])=>{if(!active)return;const p={...JSON.parse(defaults??'{}'),...JSON.parse(raw??'{}')};if(['Original','White','Sepia','Lavender','Midnight'].includes(p.paper))setPaper(p.paper);if(['Original','Serif','Sans','Mono'].includes(p.font))setFont(p.font);if([0,1.4,1.8,2.2].includes(p.line))setLine(p.line);if([8,24,40].includes(p.margin))setMargin(p.margin);if(typeof p.size==='number'&&p.size>=15&&p.size<=40)setSize(p.size);if(['None','Fade','Slide'].includes(p.transition))setTransition(p.transition);setHighContrast(p.highContrast===true);setLetterSpace(p.letterSpace===1?1:0);setRuler(p.ruler===true);setPrefsReady(true)}).catch(()=>{if(active)setPrefsError('Appearance preferences could not load.')});return()=>{active=false}},[prefKey,globalPrefKey]);
+  useEffect(()=>{if(prefsReady)AsyncStorage.setItem(prefKey,JSON.stringify({paper,font,line,margin,size,transition,highContrast,letterSpace,ruler})).catch(()=>setPrefsError('Appearance preferences could not save.'))},[prefKey,prefsReady,paper,font,line,margin,size,transition,highContrast,letterSpace,ruler]);
   useEffect(()=>{let active=true;AccessibilityInfo.isReduceMotionEnabled().then(v=>{if(active)setReduced(v)}).catch(()=>{});const sub=AccessibilityInfo.addEventListener('reduceMotionChanged',setReduced);return()=>{active=false;sub.remove()}},[]);
   useEffect(()=>{motion.stopAnimation();if(reduced||transition==='None'){motion.setValue(1);return}motion.setValue(0);const animation=Animated.timing(motion,{toValue:1,duration:220,useNativeDriver:true});animation.start();return()=>animation.stop()},[position,transition,reduced,motion]);
   async function applyDefaults(){try{await AsyncStorage.setItem(globalPrefKey,JSON.stringify({paper,font,line,margin,size,transition}));setPrefsError('Default preferences saved for books without custom settings.')}catch{setPrefsError('Could not save defaults.')}}
-  function resetAppearance(){setPaper('White');setFont('Original');setLine(0);setMargin(8);setSize(19);setTransition('Fade');setPrefsError('Default appearance restored for this book.')}
+  function resetAppearance(){setPaper('White');setFont('Original');setLine(0);setMargin(8);setSize(19);setTransition('Fade');setHighContrast(false);setLetterSpace(0);setRuler(false);setPrefsError('Default appearance restored for this book.')}
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [selection,setSelection]=useState<{index:number;text:string}|null>(null);
@@ -196,6 +201,11 @@ export function ReadingRoom({ book, close,onPageProgress,onChapterFinished,chapt
     }catch{setAnnotationStatus('Could not save. Please retry.')}finally{markLock.current=false;setAnnotationBusy(false)}
   }
   const page = pages[position] ?? pages[0]!;
+  const audio=useNarration(readingAccount??'local',book.language??'en',()=>{if(autoNarrateNext&&position+1<pages.length)void go(position+1,false,false,true)});
+  const sleep=useSleepTimer(()=>{audio.stop();setAutoScroll(false)});
+  const audioActive=audio.status==='playing'||audio.status==='paused';
+  useEffect(()=>{if(translationOpen||commentTarget)audio.stop()},[translationOpen,commentTarget]);
+  function sleepControls(){return <View style={{gap:6}}><Text style={{color:c.ink,fontWeight:'600'}}>Sleep timer {sleep.deadline?'· '+timerLabel(sleep.remaining):'· Off'}</Text><View style={{flexDirection:'row',flexWrap:'wrap'}}>{[0,5,15,30,60].map(v=><ReaderButton key={v} secondary label={v?v+' min':'Cancel timer'} onPress={()=>sleep.start(v)}/>)}</View><Text style={{color:c.muted}}>Stops narration and auto-scroll in this reader when time runs out.</Text></View>}
   function paragraphHighlight(index:number){
     if(!translationSource)return highlights[position+':'+index];
     const range=paragraphRange(page.chapter.body,page.start,page.body,index);
@@ -204,9 +214,10 @@ export function ReadingRoom({ book, close,onPageProgress,onChapterFinished,chapt
   }
   const chapterStart=pages.reduce((start,p,i)=>i<=position&&p.start===0?i:start,0);
   const track = cloud.session && /^(sample|public|story)-/.test(book.id);
-  async function go(next: number, exit = false, finish = false) {
+  async function go(next: number, exit = false, finish = false,narrateNext=false) {
     if (busy||navigating.current) return;
     navigating.current=true;
+    if(!narrateNext)audio.stop();
     setBusy(true);
     setError('');
     try {
@@ -221,7 +232,7 @@ export function ReadingRoom({ book, close,onPageProgress,onChapterFinished,chapt
         });
       if(finish&&onChapterFinished)onChapterFinished();
       else if (exit) close();
-      else setPosition(next);
+      else {setPosition(next);if(narrateNext&&pages[next]&&(!sleep.deadline||Date.now()<sleep.deadline))audio.play(pages[next]!.body)}
     } catch {
       setError('Progress could not sync. You can still read on this device.');
       if (!exit) setPosition(next);
@@ -232,7 +243,7 @@ export function ReadingRoom({ book, close,onPageProgress,onChapterFinished,chapt
   }
   useEffect(()=>{scrollY.current=0;scrollRef.current?.scrollTo({y:0,animated:false})},[position]);
   useEffect(()=>{if(!autoScroll||settings||tools||contents||selection||commentTarget)return;const timer=setInterval(()=>{scrollY.current+=scrollSpeed/10;scrollRef.current?.scrollTo({y:scrollY.current,animated:false})},100);return()=>clearInterval(timer)},[autoScroll,scrollSpeed,settings,tools,contents,selection,commentTarget,position]);
-  useEffect(()=>{if(!autoScroll||!sleepMinutes)return;const timer=setTimeout(()=>setAutoScroll(false),sleepMinutes*60000);return()=>clearTimeout(timer)},[autoScroll,sleepMinutes]);
+
   if(translationOpen&&translationSource)return <Modal onRequestClose={()=>setTranslationOpen(false)}><SafeAreaView style={{flex:1,backgroundColor:c.surface}}><View style={{flex:1,maxWidth:720,width:'100%',alignSelf:'center',padding:20}}><ChapterTranslationView bookId={book.id} chapterId={translationSource.chapterId} revision={translationSource.revision} colors={c} fontSize={size} onBack={()=>setTranslationOpen(false)} onFinish={()=>{setTranslationOpen(false);void go(position,true,true)}}/></View></SafeAreaView></Modal>;
   return (
     <Modal onRequestClose={() => void go(position, true)}>
@@ -248,20 +259,20 @@ export function ReadingRoom({ book, close,onPageProgress,onChapterFinished,chapt
           </View>}
           {!!markError&&<View style={{gap:4}}><Text style={{color:c.ink}}>{markError}</Text>{translationSource&&<ReaderButton secondary label="Reload private annotations" onPress={()=>setAnnotationReload(v=>v+1)}/>}</View>}
           {tools&&!focus&&<View style={{padding:12,borderRadius:12,borderWidth:1,borderColor:c.border,gap:8}}>
-            <View style={{flexDirection:'row',flexWrap:'wrap',gap:4}}>{(tool==='Menu'?(offlineSource?['Search','Bookmarks','Focus']:['Search',...(translationSource&&readingToken?['Book search','Recap','Characters']:[]),'Bookmarks','Ask the book','Translate','Listen','Focus','Offline reading','Chapter comments']):['Menu']).map(t=><ReaderButton key={t} secondary label={t} onPress={()=>{if(t==='Translate'&&translationSource){setTranslationOpen(true);setTools(false);setAutoScroll(false);setSelection(null)}else if(t==='Focus'){setFocus(true);setTools(false)}else if(t==='Chapter comments'){setCommentTarget({chapter:chapterStart});setTools(false);setAutoScroll(false)}else setTool(t)}}/>)}</View>
-            {tool==='Menu'?null:(tool==='Book search'||tool==='Recap'||tool==='Characters')&&translationSource&&readingToken?<ReaderToolsPanel key={tool+'/'+translationSource.chapterId} tool={tool} colors={c} bookId={book.id} chapterId={translationSource.chapterId} token={readingToken} onOpen={hit=>{setTools(false);onOpenSearchResult?.(hit)}}/>:tool==='Search'?<><TextInput value={query} onChangeText={setQuery} placeholder="Find in current chapter" placeholderTextColor={c.muted} style={{color:c.ink,borderWidth:1,borderColor:c.border,padding:10,borderRadius:8}}/><ScrollView style={{maxHeight:140}}>{query.trim().length>1&&pages.map((p,i)=>p.body.toLowerCase().includes(query.trim().toLowerCase())?<ReaderButton key={i} secondary label={p.title+' · Page '+(i+1)} onPress={()=>{setTools(false);void go(i)}}/>:null)}</ScrollView></>:tool==='Bookmarks'?<ScrollView style={{maxHeight:140}}>{marks.length?marks.filter(n=>Number.isInteger(n)&&n>=0&&n<pages.length).map(n=><ReaderButton key={n} secondary label={(pages[n]?.title??'Chapter')+' · Page '+(n+1)} onPress={()=>{setTools(false);void go(n)}}/>):<Text style={{color:c.muted}}>No bookmarks yet.</Text>}</ScrollView>:<><Text style={{color:c.ink,fontWeight:'600'}}>{tool}</Text><Text style={{color:c.muted}}>{tool==='Ask the book'?'Planned: answers limited to your reading position.':tool==='Transitions'?'Planned: page curl, slide, fade and continuous scroll.':tool==='Characters'?'Planned: spoiler-free character directory.':tool==='Recap'?'Planned: recap of previously read chapters.':'This service is not connected yet.'}</Text></>}
+            <View style={{flexDirection:'row',flexWrap:'wrap',gap:4}}>{(tool==='Menu'?(offlineSource?['Search','Bookmarks','Listen','Focus']:['Search',...(translationSource&&readingToken?['Book search','Recap','Characters']:[]),'Bookmarks','Ask the book','Translate','Listen','Focus','Offline reading','Chapter comments']):['Menu']).map(t=><ReaderButton key={t} secondary label={t} onPress={()=>{if(t==='Translate'&&translationSource){setTranslationOpen(true);setTools(false);setAutoScroll(false);setSelection(null)}else if(t==='Focus'){setFocus(true);setTools(false)}else if(t==='Chapter comments'){setCommentTarget({chapter:chapterStart});setTools(false);setAutoScroll(false)}else setTool(t)}}/>)}</View>
+            {tool==='Menu'?null:tool==='Listen'?<ScrollView style={{maxHeight:320}}><NarrationPanel audio={audio} colors={c} text={page.body} autoNext={autoNarrateNext} setAutoNext={setAutoNarrateNext}/>{sleepControls()}</ScrollView>:(tool==='Book search'||tool==='Recap'||tool==='Characters')&&translationSource&&readingToken?<ReaderToolsPanel key={tool+'/'+translationSource.chapterId} tool={tool} colors={c} bookId={book.id} chapterId={translationSource.chapterId} token={readingToken} onOpen={hit=>{setTools(false);onOpenSearchResult?.(hit)}}/>:tool==='Search'?<><TextInput value={query} onChangeText={setQuery} placeholder="Find in current chapter" placeholderTextColor={c.muted} style={{color:c.ink,borderWidth:1,borderColor:c.border,padding:10,borderRadius:8}}/><ScrollView style={{maxHeight:140}}>{query.trim().length>1&&pages.map((p,i)=>p.body.toLowerCase().includes(query.trim().toLowerCase())?<ReaderButton key={i} secondary label={p.title+' · Page '+(i+1)} onPress={()=>{setTools(false);void go(i)}}/>:null)}</ScrollView></>:tool==='Bookmarks'?<ScrollView style={{maxHeight:140}}>{marks.length?marks.filter(n=>Number.isInteger(n)&&n>=0&&n<pages.length).map(n=><ReaderButton key={n} secondary label={(pages[n]?.title??'Chapter')+' · Page '+(n+1)} onPress={()=>{setTools(false);void go(n)}}/>):<Text style={{color:c.muted}}>No bookmarks yet.</Text>}</ScrollView>:<><Text style={{color:c.ink,fontWeight:'600'}}>{tool}</Text><Text style={{color:c.muted}}>{tool==='Ask the book'?'Planned: answers limited to your reading position.':tool==='Transitions'?'Planned: page curl, slide, fade and continuous scroll.':tool==='Characters'?'Planned: spoiler-free character directory.':tool==='Recap'?'Planned: recap of previously read chapters.':'This service is not connected yet.'}</Text></>}
           </View>}
           {settings&&<ScrollView style={{maxHeight:340}} contentContainerStyle={{gap:10,padding:12,borderWidth:1,borderColor:c.border,borderRadius:14}}>
           <Text style={{color:c.ink,fontWeight:'700',fontSize:16}}>Reading settings</Text>
           {['Appearance','Typography','Page animations','Reading layout','Auto-scroll','Accessibility','Audio & narration','Reading interactions','Language'].map(s=><Pressable key={s} accessibilityRole="button" accessibilityState={{expanded:settingSection===s}} onPress={()=>setSettingSection(settingSection===s?'':s)} style={{flexDirection:'row',justifyContent:'space-between',paddingVertical:10,borderBottomWidth:1,borderColor:c.border}}><Text style={{color:c.ink}}>{s}</Text><Ionicons name={settingSection===s?'chevron-up':'chevron-down'} size={16} color={c.muted}/></Pressable>)}
-          {settingSection==='Typography'&&<View style={[row,{justifyContent:'space-between'}]}><ReaderButton secondary label="A−" onPress={()=>setSize(Math.max(15,size-2))}/><Text style={{color:c.ink}}>Text size · {size}</Text><ReaderButton secondary label="A+" onPress={()=>setSize(Math.min(31,size+2))}/></View>}{settingSection==='Page animations'&&<><Text style={{color:c.ink,fontWeight:'600'}}>Page transition</Text><View style={{flexDirection:'row',gap:6,flexWrap:'wrap'}}>{['None','Fade','Slide'].map(v=><ReaderButton key={v} secondary={transition!==v} label={v} onPress={()=>setTransition(v)}/>)}</View>{reduced&&<Text style={{color:c.muted}}>System reduced motion is enabled.</Text>}</>}
+          {settingSection==='Typography'&&<View style={[row,{justifyContent:'space-between'}]}><ReaderButton secondary label="A−" onPress={()=>setSize(Math.max(15,size-2))}/><Text style={{color:c.ink}}>Text size · {size}</Text><ReaderButton secondary label="A+" onPress={()=>setSize(Math.min(40,size+2))}/></View>}{settingSection==='Page animations'&&<><Text style={{color:c.ink,fontWeight:'600'}}>Page transition</Text><View style={{flexDirection:'row',gap:6,flexWrap:'wrap'}}>{['None','Fade','Slide'].map(v=><ReaderButton key={v} secondary={transition!==v} label={v} onPress={()=>setTransition(v)}/>)}</View>{reduced&&<Text style={{color:c.muted}}>System reduced motion is enabled.</Text>}</>}
             {([{label:'Paper',values:['Original','White','Sepia','Lavender','Midnight'],selected:paper,change:setPaper},{label:'Font',values:['Original','Serif','Sans','Mono'],selected:font,change:setFont},{label:'Line spacing',values:['Original','Compact','Comfortable','Wide'],selected:line===0?'Original':line===1.4?'Compact':line===1.8?'Comfortable':'Wide',change:(v:string)=>setLine(v==='Original'?0:v==='Compact'?1.4:v==='Comfortable'?1.8:2.2)},{label:'Margins',values:['Narrow','Medium','Wide'],selected:margin===8?'Narrow':margin===24?'Medium':'Wide',change:(v:string)=>setMargin(v==='Narrow'?8:v==='Medium'?24:40)}]).filter(group=>settingSection==='Appearance'?group.label==='Paper':settingSection==='Typography'?group.label!=='Paper':false).map(group=><View key={group.label} style={{gap:6}}><Text style={{color:c.ink,fontWeight:'600'}}>{group.label}</Text><View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>{group.values.map(v=><Pressable key={v} accessibilityRole="button" accessibilityState={{selected:group.selected===v}} onPress={()=>group.change(v)} style={{padding:9,borderRadius:18,borderWidth:1,borderColor:group.selected===v?c.accent:c.border}}><Text style={{color:c.ink}}>{v}</Text></Pressable>)}</View></View>)}
-          {settingSection==='Accessibility'&&<Text style={{color:c.muted}}>System reduced motion: {reduced?'On':'Off'}. Reading ruler and additional fonts are planned.</Text>}
+          {settingSection==='Accessibility'&&<Text style={{color:c.muted}}>System reduced motion: {reduced?'On':'Off'}. Adjust contrast, letter spacing and the reading guide below.</Text>}
           {settingSection==='Reading layout'&&<View style={{gap:6}}><ReaderButton secondary={!continuous} label="Continue at page end" onPress={()=>setContinuous(!continuous)}/><ReaderButton secondary={!swipe} label={swipe?'Swipe navigation on':'Swipe navigation off'} onPress={()=>setSwipe(!swipe)}/><Text style={{color:c.muted}}>{continuous?'On · Next page opens when you reach the bottom while scrolling.':'Off · Use page navigation.'}</Text></View>}
-          {settingSection==='Auto-scroll'&&<View style={{gap:6}}><ReaderButton label={autoScroll?'Pause auto-scroll':'Start auto-scroll'} onPress={()=>{setAutoScroll(!autoScroll);setSettings(false)}}/><Text style={{color:c.ink}}>Speed</Text><View style={{flexDirection:'row',flexWrap:'wrap'}}>{[12,24,48].map((v,i)=><ReaderButton key={v} secondary={scrollSpeed!==v} label={['Slow','Medium','Fast'][i]??'Speed'} onPress={()=>setScrollSpeed(v)}/>)}</View><Text style={{color:c.ink}}>Sleep timer</Text><View style={{flexDirection:'row',flexWrap:'wrap'}}>{[0,5,15,30,60].map(v=><ReaderButton key={v} secondary={sleepMinutes!==v} label={v?v+' min':'Off'} onPress={()=>setSleepMinutes(v)}/>)}</View></View>}
-          {settingSection==='Accessibility'&&<ReaderButton secondary={!ruler} label={ruler?'Reading guide on':'Reading guide off'} onPress={()=>setRuler(!ruler)}/>}
+          {settingSection==='Auto-scroll'&&<View style={{gap:6}}><ReaderButton label={autoScroll?'Pause auto-scroll':'Start auto-scroll'} onPress={()=>{setAutoScroll(!autoScroll);setSettings(false)}}/><Text style={{color:c.ink}}>Speed</Text><View style={{flexDirection:'row',flexWrap:'wrap'}}>{[12,24,48].map((v,i)=><ReaderButton key={v} secondary={scrollSpeed!==v} label={['Slow','Medium','Fast'][i]??'Speed'} onPress={()=>setScrollSpeed(v)}/>)}</View>{sleepControls()}</View>}
+          {settingSection==='Accessibility'&&<View style={{gap:6}}><ReaderButton secondary={!ruler} label={ruler?'Reading guide on':'Reading guide off'} onPress={()=>setRuler(!ruler)}/><ReaderButton secondary={!highContrast} label={highContrast?'High contrast on':'High contrast off'} onPress={()=>setHighContrast(!highContrast)}/><ReaderButton secondary={!letterSpace} label={letterSpace?'Letter spacing expanded':'Letter spacing normal'} onPress={()=>setLetterSpace(v=>v?0:1)}/></View>}
           {settingSection==='Language'&&translationSource&&!offlineSource&&<ReaderButton label="Change reading language" onPress={()=>{setTranslationOpen(true);setSettings(false);setAutoScroll(false);setSelection(null)}}/>}
-          {(settingSection==='Audio & narration'||(settingSection==='Language'&&!translationSource))&&<Text style={{color:c.muted}}>Additional controls are planned for this section.</Text>}
+          {settingSection==='Audio & narration'&&<><NarrationPanel audio={audio} colors={c} text={page.body} autoNext={autoNarrateNext} setAutoNext={setAutoNarrateNext}/>{sleepControls()}</>}{settingSection==='Language'&&!translationSource&&<Text style={{color:c.muted}}>Chapter translations are not available for this story.</Text>}
           {settingSection==='Reading interactions'&&<ReaderButton secondary={!inlineComments} label={inlineComments?'Inline comments on':'Inline comments off'} onPress={()=>setInlineComments(!inlineComments)}/>}
           <Text style={{color:c.muted}}>Appearance changes are saved for this book.</Text>
           <ReaderButton secondary label="Save as default for other books" onPress={()=>void applyDefaults()}/>
@@ -312,6 +323,7 @@ export function ReadingRoom({ book, close,onPageProgress,onChapterFinished,chapt
                             ? 'serif'
                             : 'PlayfairDisplay_500Medium',
                     fontSize: style.header ? size * 1.4 : size,
+                    letterSpacing:letterSpace,
                     lineHeight: size * (line || page.chapter.spacing || 1.8),
                     color: paragraphHighlight(i)?'#30213F':c.ink,
                     textAlign:
@@ -353,6 +365,8 @@ export function ReadingRoom({ book, close,onPageProgress,onChapterFinished,chapt
           {!offlineSource&&commentTarget&&(onPageProgress&&page.chapter.id&&page.chapter.revision&&cloud.session?.token
             ? <LiveCommentPanel key={page.chapter.id+'/'+page.chapter.revision+'/'+(commentTarget.paragraph??'chapter')} bookId={book.id} chapterId={page.chapter.id} revision={page.chapter.revision} range={commentTarget.paragraph?paragraphRange(page.chapter.body,page.start,page.body,Number(commentTarget.paragraph.split(':')[1])):undefined} colors={c} close={()=>setCommentTarget(null)}/>
             : <CommentDraftPanel key={(cloud.session?.id??'guest')+'/'+book.id+'/'+commentTarget.chapter+'/'+(commentTarget.paragraph??'chapter')} account={cloud.session?.id} storageId={book.id+'/'+commentTarget.chapter+'/'+(commentTarget.paragraph??'chapter')} paragraph={!!commentTarget.paragraph} colors={c} close={()=>setCommentTarget(null)}/>)}
+          {audioActive&&!(tools&&tool==='Listen')&&!(settings&&settingSection==='Audio & narration')&&<NarrationPanel audio={audio} colors={c} text={page.body} compact/>}
+          {sleep.deadline>0&&<Text style={{color:c.muted,textAlign:'center'}}>Sleep timer · {timerLabel(sleep.remaining)}</Text>}
           {autoScroll&&<ReaderButton secondary label="Pause auto-scroll" onPress={()=>setAutoScroll(false)}/>}
           {!!error && <Text style={{ color: c.ink }}>{error}</Text>}
           <View style={{flexDirection:'row',gap:3,height:4}}>{pages.map((p,i)=>p.start===0?<View key={i} style={{flex:1,height:4,backgroundColor:i<=position?c.accent:c.border,borderRadius:2}}/>:null)}</View>

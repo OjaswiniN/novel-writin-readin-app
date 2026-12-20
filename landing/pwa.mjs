@@ -37,7 +37,7 @@ export function buildPwa(out){
  writeFileSync(join(out,'pwa-register.js'),registration);
  const assets=['app.html','manifest.webmanifest','taleo-icon-192.png','taleo-icon-512.png','pwa-register.js',...files(out,'_expo'),...files(out,'assets')].sort();
  const hash=createHash('sha256');for(const f of assets){hash.update(f);hash.update(readFileSync(join(out,f)))}
- const template=readFileSync(new URL('./service-worker.js',import.meta.url),'utf8');
+ const template=readFileSync(new URL('./service-worker.js',import.meta.url),'utf8');hash.update(template);
  // URL-encode path segments to match browser requests with spaces or symbols.
  const urls=assets.map(f=>f.split('/').map(encodeURIComponent).join('/'));
  writeFileSync(join(out,'service-worker.js'),template.replace('__BUILD_ID__',JSON.stringify(hash.digest('hex').slice(0,24))).replace('__PRECACHE__',JSON.stringify(urls)));

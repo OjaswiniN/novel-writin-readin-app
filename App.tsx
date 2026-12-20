@@ -11,8 +11,8 @@ import { AppProvider, useApp } from './src/app/AppProvider';
 import { AppThemeProvider, useAppTheme } from './src/shared/design/AppTheme';
 
 export default function App() {
-  const [fontsLoaded] = useFonts({ PlayfairDisplay_500Medium, PlayfairDisplay_600SemiBold, PlayfairDisplay_700Bold, Manrope_400Regular, Manrope_500Medium, Manrope_600SemiBold, Manrope_700Bold });
-  if (!fontsLoaded) return null;
+  const [fontsLoaded,fontError] = useFonts({ PlayfairDisplay_500Medium, PlayfairDisplay_600SemiBold, PlayfairDisplay_700Bold, Manrope_400Regular, Manrope_500Medium, Manrope_600SemiBold, Manrope_700Bold });
+  if (!fontsLoaded && !fontError) return null;
   return (
     <SafeAreaProvider>
       <AppProvider>

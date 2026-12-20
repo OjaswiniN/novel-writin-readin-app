@@ -5,7 +5,9 @@ const SCOPE=self.registration.scope;
 const PREFIX='taleo-shell:'+SCOPE+':';
 const CACHE=PREFIX+VERSION;
 const APP=new URL('app.html',SCOPE).href;
-const ALLOWED=new Set(FILES.map(f=>new URL(f,SCOPE).href));
+// Encode/decode differences (e.g. @expo vs %40expo) must resolve to the same static cache key.
+const normalized=url=>{try{return decodeURIComponent(url.pathname)}catch{return null}};
+const ALLOWED=new Map(FILES.map(f=>{const url=new URL(f,SCOPE);return [normalized(url),url.href]}));
 self.addEventListener('install',event=>{
  event.waitUntil((async()=>{
   const cache=await caches.open(CACHE);
@@ -34,10 +36,11 @@ self.addEventListener('fetch',event=>{
  if(url.origin!==self.location.origin)return;
  // Only the exact exported app navigation and build assets are eligible.
  const isApp=request.mode==='navigate'&&url.pathname===new URL(APP).pathname;
- if(!isApp&&!ALLOWED.has(url.href))return;
+ const staticKey=ALLOWED.get(normalized(url));
+ if(!isApp&&!staticKey)return;
  event.respondWith((async()=>{
   const cache=await caches.open(CACHE);
-  const cached=await cache.match(isApp?APP:request.url);
+  const cached=await cache.match(isApp?APP:staticKey);
   return cached??fetch(request);
  })());
 });

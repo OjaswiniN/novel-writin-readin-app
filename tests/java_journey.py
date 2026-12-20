@@ -55,6 +55,24 @@ errors=[]
 with sync_playwright() as p:
     browser=p.chromium.launch()
     context=browser.new_context(viewport={"width":1000,"height":900})
+    # Deterministic local speech engine: verify controls without relying on installed CI audio voices.
+    context.add_init_script("""
+      (() => {
+        const events = new EventTarget(), state = {speaks:0, pauses:0, resumes:0, cancels:0, voice:''};
+        const voices = [{name:'Test English',voiceURI:'test-en',lang:'en-US',localService:true},
+                        {name:'Test Hindi',voiceURI:'test-hi',lang:'hi-IN',localService:true},
+                        {name:'Remote voice',voiceURI:'remote',lang:'en-US',localService:false}];
+        const engine = {paused:false,getVoices:()=>voices,
+          addEventListener:events.addEventListener.bind(events),removeEventListener:events.removeEventListener.bind(events),
+          speak(u){state.speaks++;state.voice=u.voice.voiceURI;state.text=u.text;},
+          pause(){this.paused=true;state.pauses++;},resume(){this.paused=false;state.resumes++;},
+          cancel(){state.cancels++;this.paused=false;}
+        };
+        Object.defineProperty(window,'speechSynthesis',{value:engine,configurable:true});
+        Object.defineProperty(window,'SpeechSynthesisUtterance',{value:class {constructor(text){this.text=text}},configurable:true});
+        window.__taleoSpeechTest=state;
+      })()
+    """)
     page=context.new_page()
     page.set_default_timeout(20000)
     page.on("pageerror",lambda e:errors.append(str(e)))
@@ -69,6 +87,17 @@ with sync_playwright() as p:
     page.get_by_text("Read now",exact=True).last.click()
     page.get_by_text("The first page is live.",exact=True).wait_for()
     page.get_by_role("button",name="More reading options",exact=True).click()
+    page.get_by_role("button",name="Listen",exact=True).click()
+    page.get_by_role("button",name="Play narration",exact=True).click()
+    page.get_by_text("Narrating · Part 1 / 1",exact=True).wait_for()
+    assert page.evaluate("window.__taleoSpeechTest.voice")=="test-en"
+    expect(page.get_by_role("button",name="Remote voice · en-US",exact=True)).to_have_count(0)
+    page.get_by_role("button",name="Pause narration",exact=True).click()
+    page.get_by_role("button",name="Resume narration",exact=True).click()
+    page.get_by_role("button",name="5 min",exact=True).click()
+    page.get_by_role("button",name="Cancel timer",exact=True).click()
+    page.get_by_role("button",name="Stop narration",exact=True).click()
+    page.get_by_role("button",name="Menu",exact=True).click()
     page.get_by_role("button",name="Book search",exact=True).click()
     page.get_by_label("Search book text",exact=True).fill("second chapter")
     page.get_by_role("button",name="Search across book",exact=True).click()
@@ -80,6 +109,10 @@ with sync_playwright() as p:
     page.get_by_role("button",name="Translate",exact=True).click()
     page.get_by_role("button",name="Hindi · Author",exact=True).click()
     page.get_by_text("पहला पन्ना पढ़ने के लिए उपलब्ध है।",exact=True).wait_for()
+    page.get_by_role("button",name="Listen to translation",exact=True).click()
+    page.get_by_role("button",name="Play narration",exact=True).click()
+    assert page.evaluate("window.__taleoSpeechTest.voice")=="test-hi"
+    page.get_by_role("button",name="Stop narration",exact=True).click()
     page.get_by_role("button",name="Back to original",exact=True).click()
     page.get_by_text("The first page is live.",exact=True).wait_for()
     bookmark=page.get_by_role("checkbox",name="Bookmark page",exact=True)
