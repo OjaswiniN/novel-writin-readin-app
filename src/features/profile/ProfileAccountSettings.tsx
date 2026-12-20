@@ -2,6 +2,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useState, type PropsWithChildren } from 'react';
 import { Pressable, Switch, Text, View } from 'react-native';
 import { useApp } from '../../app/AppProvider';
+import {javaMode} from '../../data/javaCloud';
+import {LiveNotificationPreferences,LiveSocialPermissions} from './LiveAccountPanels';
 import type { ReaderSettings } from '../../data/readerSettings';
 import { createThemedStyles, useAppTheme } from '../../shared/design/AppTheme';
 import { appThemes, spacing, typography, type ThemeMode } from '../../shared/design/theme';
@@ -10,6 +12,7 @@ import { getPublishedBooks, getReaderGenres } from '../reader/readerCatalog';
 export const accountPageTitles = {
   security: 'Password & security',
   notifications: 'Notifications',
+  social: 'Social permissions',
   content: 'Language & content preferences',
   theme: 'Theme',
   terms: 'Terms and Conditions',
@@ -60,7 +63,9 @@ export function ProfileAccountSettings({ view }: { view: AccountSettingsView }) 
         </View>
       )}
 
-      {view === 'notifications' && (
+      {view==='notifications'&&javaMode&&<LiveNotificationPreferences/>}
+      {view==='social'&&javaMode&&<LiveSocialPermissions/>}
+      {view === 'notifications' && !javaMode && (
         <SettingsCard>
           <View style={styles.settingRow}>
             <View style={styles.rowText}>
