@@ -25,7 +25,10 @@ book = call("/writer/books",token,"POST",{"title":"Java cloud story","descriptio
 for title, body in [("First chapter","The first page is live."),("Second chapter","The second chapter is live.")]:
     chapter=call("/writer/books/"+book+"/chapters",token,"POST",{"title":title,"body":body})["id"]
     call("/writer/books/"+book+"/chapters/"+chapter+"/publish",token,"POST",{"expectedRevision":1})
+    if title=="First chapter": first_chapter=chapter
 call("/writer/books/"+book+"/publish",token,"POST")
+root="/social/reader/books/"+book+"/chapters/"+first_chapter
+seed=call("/social/writer/books/"+book+"/chapters/"+first_chapter+"/comments",token,"POST",{"chapterRevision":1,"body":"Welcome to the story!","anonymous":False})["id"]
 
 reader = "reader_" + suffix
 errors=[]
@@ -44,6 +47,24 @@ with sync_playwright() as p:
     page.get_by_text("In your library",exact=True).wait_for()
     page.get_by_text("Read now",exact=True).last.click()
     page.get_by_text("The first page is live.",exact=True).wait_for()
+    page.get_by_role("button",name="Chapter comments",exact=True).last.click()
+    page.get_by_label("Reader display name",exact=True).fill("Live reader")
+    page.get_by_label("Reader username",exact=True).fill(reader)
+    page.get_by_role("button",name="Save reader profile",exact=True).click()
+    page.get_by_text("Welcome to the story!",exact=True).wait_for()
+    page.get_by_role("button",name="Like · 0",exact=True).click()
+    page.get_by_role("button",name="Unlike · 1",exact=True).wait_for()
+    page.get_by_role("button",name="Awards · 0",exact=True).click()
+    page.get_by_role("button",name="❤️ heart · 0",exact=True).click()
+    page.get_by_role("button",name="❤️ heart · 1",exact=True).wait_for()
+    page.get_by_role("button",name="Anonymous vote: off",exact=True).click()
+    page.get_by_role("button",name="Vote for chapter · 0",exact=True).click()
+    page.get_by_role("button",name="Remove vote · 1",exact=True).wait_for()
+    page.get_by_label("Write a comment",exact=True).fill("An anonymous reading comment.")
+    page.get_by_role("button",name="Anonymous comment: off",exact=True).click()
+    page.get_by_role("button",name="Post comment",exact=True).click()
+    page.get_by_text("An anonymous reading comment.",exact=True).wait_for()
+    page.get_by_role("button",name="Close comments",exact=True).click()
     page.get_by_text("Next chapter",exact=True).last.click()
     page.get_by_text("The second chapter is live.",exact=True).wait_for()
     page.get_by_text("Finish",exact=True).last.click()
@@ -55,4 +76,10 @@ reader_token=call("/auth/login",method="POST",body={"loginName":reader,"password
 assert any(b["bookId"]==book for b in call("/reader/library",reader_token))
 progress=call("/reader/progress/"+book,reader_token)
 assert progress["chapterId"]==chapter and progress["position"]>0, progress
-print("Live Java signup, library, chapter reading and progress verified.")
+comments=call(root+"/comments?expectedRevision=1",reader_token)
+assert any(c["body"]=="An anonymous reading comment." and c["anonymous"] and c["authorHandle"] is None for c in comments), comments
+author_comment=next(c for c in comments if c["id"]==seed)
+assert author_comment["likedByMe"] and author_comment["awards"]==1, author_comment
+assert call(root+"/vote",reader_token)=={"votes":1,"votedByMe":True,"anonymous":True}
+assert any(a["award"]=="heart" and a["givenByMe"] for a in call("/social/reader/comments/"+seed+"/awards",reader_token))
+print("Live Java signup, library, chapter reading, progress, anonymous comment, vote, like and award verified.")
