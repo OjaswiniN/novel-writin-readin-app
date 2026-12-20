@@ -10,7 +10,10 @@ with sync_playwright() as p:
     def page(w):
         t = b.new_page(viewport={"width": w, "height": 900}, reduced_motion="reduce")
         t.set_default_timeout(12000)
-        t.on("pageerror", lambda e: errors.append(str(e)))
+        t.on("pageerror", lambda e: (errors.append(str(e)), print("Browser error:", e, flush=True)))
+        t.on("console", lambda msg: print("Browser console:", msg.text, flush=True) if msg.type == "error" else None)
+        t.on("requestfailed", lambda req: print("Request failed:", req.url, req.failure, flush=True))
+        t.on("response", lambda res: print("HTTP error:", res.status, res.url, flush=True) if res.status >= 400 else None)
         t.goto(url)
         return t
 
@@ -32,8 +35,32 @@ with sync_playwright() as p:
         click("Create account" if new else "Sign in")
 
     try:
+        # Validate the responsive landing before the legacy writer journey.
+        t = page(390)
+        t.get_by_role("heading", name="Somewhere, a story is waiting for you.").wait_for()
+        assert t.locator(".taleo-landing").first.evaluate("(el) => el.scrollWidth <= el.clientWidth + 1")
+        t.locator(".tl-cover").first.click()
+        t.get_by_role("button", name="Read now", exact=True).wait_for()
+        t.get_by_label("Close story details").click()
+        click("Start reading free")
+        click("Preview story")
+        t.get_by_label("Close story details").click()
+        assert not errors, errors
+        print("Mobile landing and story preview passed", flush=True)
+        t.close()
+
         t = page(1280)
+        t.get_by_role("heading", name="Somewhere, a story is waiting for you.").wait_for()
+        t.get_by_role("button", name="Sign up", exact=True).first.click()
+        t.get_by_role("button", name="Create account", exact=True).wait_for()
+        t.get_by_label("Close dialog", exact=True).click()
+        t.get_by_role("button", name="Log in", exact=True).click()
+        t.get_by_role("button", name="Sign in", exact=True).wait_for()
+        t.get_by_label("Close dialog", exact=True).click()
+        print("Desktop landing and account entry points passed", flush=True)
         click("Write")
+        t.get_by_text("Your writing journey", exact=True).wait_for()
+        print("Writer mode navigation passed", flush=True)
         auth(name)
         click("New story")
         field("Story title", "The Last Gate")
@@ -65,6 +92,9 @@ with sync_playwright() as p:
         t.get_by_text("Published · v", exact=False).wait_for()
         print("published")
         t = page(390)
+        t.get_by_role("heading", name="Somewhere, a story is waiting for you.").wait_for()
+        assert t.locator(".taleo-landing").first.evaluate("(el) => el.scrollWidth <= el.clientWidth + 1")
+        click("Start reading free")
         click("Preview story")
         click("Read now")
         click("Next")
@@ -89,6 +119,7 @@ with sync_playwright() as p:
         assert not errors, errors
         print("guest reading, save, cross-session resume passed")
     except Exception as e:
-        print(t.locator("body").inner_text()[-900:])
+        print("Browser errors:", errors, flush=True)
+        print("Page text:", t.locator("body").inner_text()[-900:], flush=True)
         t.screenshot(path="/tmp/failure.png")
         raise

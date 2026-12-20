@@ -2,7 +2,7 @@ import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { useNavigation, useIsFocused } from '@react-navigation/native';
 import { useEffect, useMemo, useRef, useState, type ComponentRef, type PropsWithChildren, type ReactNode } from 'react';
-import { AccessibilityInfo, Animated, Image, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { AccessibilityInfo, Animated, Image, Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useApp } from '../../app/AppProvider';
 import type { ReaderTabParamList } from '../../app/AppNavigator';
@@ -15,6 +15,9 @@ import { StoryDetails, StoryRow } from './ReaderStoryPreview';
 import { createThemedStyles, useAppTheme } from '../../shared/design/AppTheme';
 
 import { artwork } from './samples';
+import { GuestLanding, GuestLandingDetails } from './GuestLanding';
+import { CloudAccount } from '../profile/CloudAccount';
+import { ReaderDialog } from './ReaderDialog';
 const coverTones = ['#27463A', '#55434C', '#664735', '#374657'];
 type IconName = keyof typeof Ionicons.glyphMap;
 
@@ -55,6 +58,16 @@ export function ReaderHomeScreen() {
   const [authorFilter, setAuthorFilter] = useState('');
   const [selectedBookId, setSelectedBookId] = useState<string | null>(null);
   const [messagesOpen, setMessagesOpen] = useState(false);
+  const [authMode, setAuthMode] = useState<'login' | 'signup' | null>(null);
+  const guestLanding = Platform.OS === 'web' && !cloud.session && !authorFilter;
+  useEffect(() => {
+    if (cloud.session) setAuthMode(null);
+  }, [cloud.session]);
+  const landingActions = {
+    onWrite: () => void setActiveMode('WRITER'),
+    onExplore: () => navigation.navigate('Explore', { all: true }),
+    onAuth: (mode: 'login' | 'signup') => setAuthMode(mode),
+  };
 
   const published = useMemo(() => discoveryBooks(books), [books]);
   const shelves = useMemo(() => getDiscoveryShelves(published), [published]);
@@ -77,7 +90,7 @@ export function ReaderHomeScreen() {
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
-      <View style={styles.header}>
+      {!guestLanding && <View style={styles.header}>
         <View style={[styles.headerContent, wide && styles.wideGutters, compactHeader && styles.compactHeader]}>
           <View style={styles.greeting}>
             <Pressable accessibilityRole="button" accessibilityLabel="Open my profile" onPress={() => navigation.navigate('Profile')}
@@ -109,13 +122,17 @@ export function ReaderHomeScreen() {
             </Pressable>
           </View>
         </View>
-      </View>
+      </View>}
 
       <ScrollView ref={scrollRef} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scrollContent}>
         <View style={[styles.content, wide && styles.wideGutters]}>
 
+          {guestLanding && <GuestLanding {...landingActions} books={published} onOpen={setSelectedBookId} />}
+
           {!authorFilter && (
-            <FeaturedBanner books={published} blocked={messagesOpen || !!selectedBook} wide={wide} onOpen={setSelectedBookId} />
+            <View nativeID={guestLanding ? 'taleo-spotlight' : undefined}>
+              <FeaturedBanner books={published} blocked={messagesOpen || !!selectedBook || !!authMode} wide={wide} onOpen={setSelectedBookId} />
+            </View>
           )}
 
           <HomeSection title={authorFilter || (demo ? 'Sample stories' : 'For you')} action={authorFilter ? (
@@ -191,9 +208,15 @@ export function ReaderHomeScreen() {
               </HomeSection>)}
             </>
           )}
+          {guestLanding && <GuestLandingDetails {...landingActions} />}
         </View>
       </ScrollView>
 
+      {authMode && !cloud.session && (
+        <ReaderDialog title={authMode === 'signup' ? 'Join Taleo' : 'Log in to Taleo'} onClose={() => setAuthMode(null)}>
+          <CloudAccount key={authMode} open initialCreate={authMode === 'signup'} />
+        </ReaderDialog>
+      )}
       {selectedBook && <StoryDetails book={selectedBook} onClose={() => setSelectedBookId(null)} />}
       {messagesOpen && <DirectMessagesDialog onClose={() => setMessagesOpen(false)} />}
     </SafeAreaView>

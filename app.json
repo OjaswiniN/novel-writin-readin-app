@@ -19,9 +19,6 @@
           "microphonePermission": false
         }
       ]
-    ],
-    "experiments": {
-      "baseUrl": "/novel-writin-readin-app"
-    }
+    ]
   }
 }
