@@ -1,5 +1,6 @@
 import {javaMode} from '../../data/javaCloud';
 import {CloudReadingHistory,CloudReadingCollection,collectionKinds} from './CloudReadingCollections';
+import {LiveOfflineDownloads} from './LiveOfflineDownloads';
 import { LocalPdf } from './LocalPdf';
 import { CloudAccount } from '../profile/CloudAccount';
 import { StoryDetails } from './ReaderStoryPreview';
@@ -263,11 +264,12 @@ export function LibraryScreen() {
               ) : tab === 'Downloads' ? (
                 <View style={styles.noteList}>
                   <Text style={styles.title}>Downloads</Text>
+                  {javaMode?<LiveOfflineDownloads key={cloud.session.id} books={library}/>:<>
                   <OfflinePreferences />
                   <Text style={styles.count}>Read offline inside Taleo. Offline storage is not connected yet.</Text>
                   <LibraryEmpty icon="download-outline" text="No offline downloads yet."/>
                   <Text style={styles.count}>Complete book PDF · Premium</Text>
-                  <Text style={styles.count}>PDF export requires Premium, a completed book and author permission. Export is not available yet.</Text>
+                  <Text style={styles.count}>PDF export requires Premium, a completed book and author permission. Export is not available yet.</Text></>}
                 </View>
               ) : tab === 'Personal books' ? (
                 <View style={styles.noteList}>

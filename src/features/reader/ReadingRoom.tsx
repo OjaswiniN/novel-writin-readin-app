@@ -15,11 +15,12 @@ import { row } from '../../shared/design/Controls';
 import { useAppTheme } from '../../shared/design/AppTheme';
 import { typography } from '../../shared/design/theme';
 
-export function ReadingRoom({ book, close,onPageProgress,onChapterFinished,chapterOptions,activeChapter,onSelectChapter,translationSource }: {
+export function ReadingRoom({ book, close,onPageProgress,onChapterFinished,chapterOptions,activeChapter,onSelectChapter,translationSource,offlineSource=false }: {
   book: Book; close: () => void;
   onPageProgress?:(chapter:Chapter,offset:number)=>Promise<void>;
   onChapterFinished?:()=>void;
   chapterOptions?:string[];activeChapter?:number;onSelectChapter?:(index:number)=>void;
+  offlineSource?:boolean;
   translationSource?:{chapterId:string;revision:number};
 }) {
   const { cloud } = useApp();
@@ -49,9 +50,9 @@ export function ReadingRoom({ book, close,onPageProgress,onChapterFinished,chapt
   const [markError,setMarkError]=useState('');
   const [marksReady,setMarksReady]=useState(false);
   const markKey='@taleo/reader-bookmarks/'+(cloud.session?.id??'local')+'/'+book.id+'/'+(book.chapters?.[0]?.id??'all');
-  useEffect(()=>{let active=true;setMarksReady(false);setMarks([]);setCloudMarks([]);setMarkError('');if(translationSource&&cloud.session?.token){
+  useEffect(()=>{let active=true;setMarksReady(false);setMarks([]);setCloudMarks([]);setMarkError('');if(offlineSource)return;if(translationSource&&cloud.session?.token){
     chapterAnnotations(book.id,translationSource.chapterId,translationSource.revision,cloud.session.token).then(rows=>{if(active){setCloudMarks(rows);setMarksReady(true)}}).catch(e=>{if(active)setMarkError(String(e))});return()=>{active=false}}
-    AsyncStorage.getItem(markKey).then(raw=>{if(active){const v=JSON.parse(raw??'[]');setMarks(Array.isArray(v)?v.filter(n=>Number.isInteger(n)&&n>=0):[]);setMarksReady(true)}}).catch(()=>{if(active)setMarkError('Bookmarks could not load.')});return()=>{active=false}},[markKey,cloud.session?.token,translationSource?.chapterId,translationSource?.revision,annotationReload]);
+    AsyncStorage.getItem(markKey).then(raw=>{if(active){const v=JSON.parse(raw??'[]');setMarks(Array.isArray(v)?v.filter(n=>Number.isInteger(n)&&n>=0):[]);setMarksReady(true)}}).catch(()=>{if(active)setMarkError('Bookmarks could not load.')});return()=>{active=false}},[markKey,cloud.session?.token,translationSource?.chapterId,translationSource?.revision,annotationReload,offlineSource]);
   async function toggleMark(n:number){
     if(!marksReady||markLock.current)return;markLock.current=true;setMarksReady(false);
     try{
@@ -120,6 +121,7 @@ export function ReadingRoom({ book, close,onPageProgress,onChapterFinished,chapt
   useEffect(()=>{setSelection(null);setNote('');setAnnotationStatus('')},[position]);
   async function saveAnnotation(kind:'Highlights'|'Vocabulary'|'Quotes'|'Notes',color?:string){
     if(!selection||annotationBusy||markLock.current)return;
+    if(offlineSource){setAnnotationStatus('Connect to save cloud annotations.');return}
     if(!cloud.session){setAnnotationStatus('Sign in to save to your private library.');return}
     setAnnotationBusy(true);
     try{
@@ -191,14 +193,14 @@ export function ReadingRoom({ book, close,onPageProgress,onChapterFinished,chapt
           {focus?<ReaderButton secondary label="Exit focus" onPress={()=>setFocus(false)}/>:<View style={{flexDirection:'row',alignItems:'center',gap:4}}>
             <Pressable accessibilityRole="button" accessibilityLabel="Close reader" onPress={()=>error?close():void go(position,true)} style={{padding:10}}><Ionicons name="arrow-back" size={22} color={c.ink}/></Pressable>
             <View style={{flex:1,minWidth:0}}><Text numberOfLines={1} style={{color:c.ink,fontWeight:'600'}}>{book.title}</Text><Text numberOfLines={1} style={{color:c.muted,fontSize:11}}>{book.author}</Text></View>
-            <Pressable accessibilityRole="button" accessibilityLabel="Bookmark page" accessibilityState={{selected:marks.includes(position)}} disabled={!marksReady} onPress={()=>void toggleMark(position)} style={{padding:8}}><Ionicons name={marks.includes(position)?'bookmark':'bookmark-outline'} size={22} color={c.accent}/></Pressable>
+            <Pressable accessibilityRole="checkbox" accessibilityLabel="Bookmark page" accessibilityState={{checked:marks.includes(position)}} disabled={offlineSource||!marksReady} onPress={()=>void toggleMark(position)} style={{padding:8}}><Ionicons name={marks.includes(position)?'bookmark':'bookmark-outline'} size={22} color={c.accent}/></Pressable>
             <Pressable accessibilityRole="button" accessibilityLabel="Chapter contents" onPress={()=>{setContents(!contents);setSettings(false);setTools(false)}} style={{padding:8}}><Ionicons name="list-outline" size={22} color={c.ink}/></Pressable>
             <ReaderButton secondary label="Aa" onPress={()=>{setSettings(!settings);setSettingSection('');setContents(false);setTools(false)}}/>
             <Pressable accessibilityRole="button" accessibilityLabel="More reading options" onPress={()=>{setTools(!tools);setTool('Menu');setSettings(false);setContents(false)}} style={{padding:8}}><Ionicons name="ellipsis-horizontal" size={22} color={c.ink}/></Pressable>
           </View>}
           {!!markError&&<View style={{gap:4}}><Text style={{color:c.ink}}>{markError}</Text>{translationSource&&<ReaderButton secondary label="Reload private annotations" onPress={()=>setAnnotationReload(v=>v+1)}/>}</View>}
           {tools&&!focus&&<View style={{padding:12,borderRadius:12,borderWidth:1,borderColor:c.border,gap:8}}>
-            <View style={{flexDirection:'row',flexWrap:'wrap',gap:4}}>{(tool==='Menu'?['Search','Bookmarks','Ask the book','Translate','Recap','Characters','Listen','Focus','Offline reading','Chapter comments']:['Menu']).map(t=><ReaderButton key={t} secondary label={t} onPress={()=>{if(t==='Translate'&&translationSource){setTranslationOpen(true);setTools(false);setAutoScroll(false);setSelection(null)}else if(t==='Focus'){setFocus(true);setTools(false)}else if(t==='Chapter comments'){setCommentTarget({chapter:chapterStart});setTools(false);setAutoScroll(false)}else setTool(t)}}/>)}</View>
+            <View style={{flexDirection:'row',flexWrap:'wrap',gap:4}}>{(tool==='Menu'?(offlineSource?['Search','Focus']:['Search','Bookmarks','Ask the book','Translate','Recap','Characters','Listen','Focus','Offline reading','Chapter comments']):['Menu']).map(t=><ReaderButton key={t} secondary label={t} onPress={()=>{if(t==='Translate'&&translationSource){setTranslationOpen(true);setTools(false);setAutoScroll(false);setSelection(null)}else if(t==='Focus'){setFocus(true);setTools(false)}else if(t==='Chapter comments'){setCommentTarget({chapter:chapterStart});setTools(false);setAutoScroll(false)}else setTool(t)}}/>)}</View>
             {tool==='Menu'?null:tool==='Search'?<><TextInput value={query} onChangeText={setQuery} placeholder="Find in book" placeholderTextColor={c.muted} style={{color:c.ink,borderWidth:1,borderColor:c.border,padding:10,borderRadius:8}}/><ScrollView style={{maxHeight:140}}>{query.trim().length>1&&pages.map((p,i)=>p.body.toLowerCase().includes(query.trim().toLowerCase())?<ReaderButton key={i} secondary label={p.title+' · Page '+(i+1)} onPress={()=>{setTools(false);void go(i)}}/>:null)}</ScrollView></>:tool==='Bookmarks'?<ScrollView style={{maxHeight:140}}>{marks.length?marks.filter(n=>Number.isInteger(n)&&n>=0&&n<pages.length).map(n=><ReaderButton key={n} secondary label={(pages[n]?.title??'Chapter')+' · Page '+(n+1)} onPress={()=>{setTools(false);void go(n)}}/>):<Text style={{color:c.muted}}>No bookmarks yet.</Text>}</ScrollView>:<><Text style={{color:c.ink,fontWeight:'600'}}>{tool}</Text><Text style={{color:c.muted}}>{tool==='Ask the book'?'Planned: answers limited to your reading position.':tool==='Transitions'?'Planned: page curl, slide, fade and continuous scroll.':tool==='Characters'?'Planned: spoiler-free character directory.':tool==='Recap'?'Planned: recap of previously read chapters.':'This service is not connected yet.'}</Text></>}
           </View>}
           {settings&&<ScrollView style={{maxHeight:340}} contentContainerStyle={{gap:10,padding:12,borderWidth:1,borderColor:c.border,borderRadius:14}}>
@@ -210,7 +212,7 @@ export function ReadingRoom({ book, close,onPageProgress,onChapterFinished,chapt
           {settingSection==='Reading layout'&&<View style={{gap:6}}><ReaderButton secondary={!continuous} label="Continue at page end" onPress={()=>setContinuous(!continuous)}/><ReaderButton secondary={!swipe} label={swipe?'Swipe navigation on':'Swipe navigation off'} onPress={()=>setSwipe(!swipe)}/><Text style={{color:c.muted}}>{continuous?'On · Next page opens when you reach the bottom while scrolling.':'Off · Use page navigation.'}</Text></View>}
           {settingSection==='Auto-scroll'&&<View style={{gap:6}}><ReaderButton label={autoScroll?'Pause auto-scroll':'Start auto-scroll'} onPress={()=>{setAutoScroll(!autoScroll);setSettings(false)}}/><Text style={{color:c.ink}}>Speed</Text><View style={{flexDirection:'row',flexWrap:'wrap'}}>{[12,24,48].map((v,i)=><ReaderButton key={v} secondary={scrollSpeed!==v} label={['Slow','Medium','Fast'][i]??'Speed'} onPress={()=>setScrollSpeed(v)}/>)}</View><Text style={{color:c.ink}}>Sleep timer</Text><View style={{flexDirection:'row',flexWrap:'wrap'}}>{[0,5,15,30,60].map(v=><ReaderButton key={v} secondary={sleepMinutes!==v} label={v?v+' min':'Off'} onPress={()=>setSleepMinutes(v)}/>)}</View></View>}
           {settingSection==='Accessibility'&&<ReaderButton secondary={!ruler} label={ruler?'Reading guide on':'Reading guide off'} onPress={()=>setRuler(!ruler)}/>}
-          {settingSection==='Language'&&translationSource&&<ReaderButton label="Change reading language" onPress={()=>{setTranslationOpen(true);setSettings(false);setAutoScroll(false);setSelection(null)}}/>}
+          {settingSection==='Language'&&translationSource&&!offlineSource&&<ReaderButton label="Change reading language" onPress={()=>{setTranslationOpen(true);setSettings(false);setAutoScroll(false);setSelection(null)}}/>}
           {(settingSection==='Audio & narration'||(settingSection==='Language'&&!translationSource))&&<Text style={{color:c.muted}}>Additional controls are planned for this section.</Text>}
           {settingSection==='Reading interactions'&&<ReaderButton secondary={!inlineComments} label={inlineComments?'Inline comments on':'Inline comments off'} onPress={()=>setInlineComments(!inlineComments)}/>}
           <Text style={{color:c.muted}}>Appearance changes are saved for this book.</Text>
@@ -225,7 +227,7 @@ export function ReadingRoom({ book, close,onPageProgress,onChapterFinished,chapt
             <View style={{flexDirection:'row',gap:12}}>{['#F6E3A0','#E9B8CD','#C8DDB6','#C9B8E8','#B8DCE8'].map(color=><Pressable key={color} accessibilityLabel={'Highlight '+color} disabled={annotationBusy} onPress={()=>void saveAnnotation('Highlights',color)} style={{width:30,height:30,borderRadius:15,backgroundColor:color,borderWidth:1,borderColor:c.border}}/>)}</View>
             <TextInput accessibilityLabel="Private note or vocabulary word" maxLength={2000} value={note} onChangeText={setNote} placeholder="Private note or vocabulary word" placeholderTextColor={c.muted} style={{color:c.ink,borderColor:c.border,borderWidth:1,borderRadius:8,padding:8}}/>
             <View style={{flexDirection:'row',flexWrap:'wrap'}}><ReaderButton secondary disabled={annotationBusy} label="Save quote" onPress={()=>void saveAnnotation('Quotes')}/><ReaderButton secondary disabled={annotationBusy||!note.trim()} label="Save note" onPress={()=>void saveAnnotation('Notes')}/><ReaderButton secondary disabled={annotationBusy||!note.trim()} label="Save vocabulary" onPress={()=>void saveAnnotation('Vocabulary')}/></View>
-            <ReaderButton secondary disabled={!selection.text.trim()} label="Paragraph comments" onPress={()=>{setCommentTarget({chapter:chapterStart,paragraph:page.start+':'+selection.index});setSelection(null);setAutoScroll(false)}}/>
+            <ReaderButton secondary disabled={offlineSource||!selection.text.trim()} label="Paragraph comments" onPress={()=>{setCommentTarget({chapter:chapterStart,paragraph:page.start+':'+selection.index});setSelection(null);setAutoScroll(false)}}/>
             {!!annotationStatus&&<Text style={{color:c.muted}}>{annotationStatus}</Text>}
           </View>}
           <Animated.View style={{flex:1,opacity:motion,transform:[{translateX:transition==='Slide'&&!reduced?motion.interpolate({inputRange:[0,1],outputRange:[18,0]}):0}]}}>
@@ -240,6 +242,7 @@ export function ReadingRoom({ book, close,onPageProgress,onChapterFinished,chapt
             contentContainerStyle={{ paddingHorizontal: margin, gap: 24, paddingVertical: 36 }}
           >
             <Text style={[typography.caption, { color: c.muted, textAlign:'center', letterSpacing:1.5 }]}>{book.title.toUpperCase()}</Text>
+            {offlineSource&&<Text style={{color:c.muted,textAlign:'center'}}>Offline reading · Progress saved on this device</Text>}
             <Text style={[typography.display, { color: c.ink, textAlign:'center', fontFamily:'PlayfairDisplay_500Medium', marginVertical:12 }]}>{page.title}</Text>
             <Text style={{color:c.accent,textAlign:'center',fontSize:22,marginBottom:12}}>❦</Text>
             <View style={{ gap: 18 }}>
@@ -291,14 +294,14 @@ export function ReadingRoom({ book, close,onPageProgress,onChapterFinished,chapt
                       {text}
                     </Text>
                   ))}
-                </Text>{inlineComments&&!focus&&runs.some(r=>r.text.trim())&&<Pressable accessibilityRole="button" accessibilityLabel={'Comments for paragraph '+(i+1)} onPress={()=>{setCommentTarget({chapter:chapterStart,paragraph:page.start+':'+i});setAutoScroll(false)}} style={{padding:8}}><Ionicons name="chatbubble-outline" size={16} color={c.accent}/></Pressable>}</View>
+                </Text>{inlineComments&&!offlineSource&&!focus&&runs.some(r=>r.text.trim())&&<Pressable accessibilityRole="button" accessibilityLabel={'Comments for paragraph '+(i+1)} onPress={()=>{setCommentTarget({chapter:chapterStart,paragraph:page.start+':'+i});setAutoScroll(false)}} style={{padding:8}}><Ionicons name="chatbubble-outline" size={16} color={c.accent}/></Pressable>}</View>
               ))}
             </View>
           </ScrollView>
           {ruler&&<View pointerEvents="none" style={{position:'absolute',top:'45%',left:0,right:0,height:36,borderTopWidth:1,borderBottomWidth:1,borderColor:c.accent,backgroundColor:'#9271B018'}}/>}
           </Animated.View>
-          {!focus&&<ReaderButton secondary label="Chapter comments" onPress={()=>{setCommentTarget({chapter:chapterStart});setAutoScroll(false)}}/>}
-          {commentTarget&&(onPageProgress&&page.chapter.id&&page.chapter.revision&&cloud.session?.token
+          {!focus&&!offlineSource&&<ReaderButton secondary label="Chapter comments" onPress={()=>{setCommentTarget({chapter:chapterStart});setAutoScroll(false)}}/>}
+          {!offlineSource&&commentTarget&&(onPageProgress&&page.chapter.id&&page.chapter.revision&&cloud.session?.token
             ? <LiveCommentPanel key={page.chapter.id+'/'+page.chapter.revision+'/'+(commentTarget.paragraph??'chapter')} bookId={book.id} chapterId={page.chapter.id} revision={page.chapter.revision} range={commentTarget.paragraph?paragraphRange(page.chapter.body,page.start,page.body,Number(commentTarget.paragraph.split(':')[1])):undefined} colors={c} close={()=>setCommentTarget(null)}/>
             : <CommentDraftPanel key={(cloud.session?.id??'guest')+'/'+book.id+'/'+commentTarget.chapter+'/'+(commentTarget.paragraph??'chapter')} account={cloud.session?.id} storageId={book.id+'/'+commentTarget.chapter+'/'+(commentTarget.paragraph??'chapter')} paragraph={!!commentTarget.paragraph} colors={c} close={()=>setCommentTarget(null)}/>)}
           {autoScroll&&<ReaderButton secondary label="Pause auto-scroll" onPress={()=>setAutoScroll(false)}/>}

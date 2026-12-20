@@ -8,13 +8,14 @@ type Shelf = Record<string, Partial<Book>>;
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
+export class NetworkError extends Error {}
 export async function javaRequest<T>(path: string, token?: string, method='GET', body?: unknown): Promise<T> {
   if (!javaMode) throw new Error('Java backend is not configured.');
   const res = await fetch((base ?? '').replace(/\/$/,'') + '/api/v1' + path, {
     method, headers: { Accept: 'application/json', ...(body !== undefined ? {'Content-Type':'application/json'} : {}),
       ...(token ? { Authorization: 'Bearer '+token } : {}) },
     ...(body !== undefined ? {body:JSON.stringify(body)} : {}),
-  });
+  }).catch(()=>{throw new NetworkError('Network unavailable. Check your connection.')});
   if (!res.ok) {
     const payload = await res.json().catch(() => null);
     throw new ApiError(res.status, payload?.detail || payload?.message ||
@@ -56,6 +57,7 @@ export function useJavaCloud() {
     if(!javaMode||!auth)return;
     const id=++serial.current;
     try{
+      await (await import('./offlineReading')).syncOfflineProgress(auth.id,auth.token).catch(()=>{});
       const [catalog,saved,history]=await Promise.all([
         javaRequest<PublishedBook[]>('/reader/books?limit=100',auth.token),
         javaRequest<Saved[]>('/reader/library?limit=100',auth.token),
@@ -109,6 +111,7 @@ export function useJavaCloud() {
     }
     if(auth===current.current){++serial.current;setCurrentShelf({...shelfRef.current,[book.id]:next})}
   }
+  useEffect(()=>{if(typeof window==='undefined')return;window.addEventListener('online',refresh);return()=>window.removeEventListener('online',refresh)},[refresh]);
   useEffect(()=>{return()=>{current.current=undefined;++serial.current}},[]);
   return {session,login,logout,refresh,remote,shelf,record,offline};
 }
