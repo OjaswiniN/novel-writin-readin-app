@@ -4,6 +4,7 @@ import { Pressable, Switch, Text, View } from 'react-native';
 import { useApp } from '../../app/AppProvider';
 import {javaMode} from '../../data/javaCloud';
 import {LiveNotificationPreferences,LiveSocialPermissions} from './LiveAccountPanels';
+import {LiveAccountManagement} from './LiveAccountManagement';
 import type { ReaderSettings } from '../../data/readerSettings';
 import { createThemedStyles, useAppTheme } from '../../shared/design/AppTheme';
 import { appThemes, spacing, typography, type ThemeMode } from '../../shared/design/theme';
@@ -11,6 +12,8 @@ import { getPublishedBooks, getReaderGenres } from '../reader/readerCatalog';
 
 export const accountPageTitles = {
   security: 'Password & security',
+  account: 'Account management',
+  feedback: 'Send feedback',
   notifications: 'Notifications',
   social: 'Social permissions',
   content: 'Language & content preferences',
@@ -103,7 +106,8 @@ export function ProfileAccountSettings({ view }: { view: AccountSettingsView }) 
         </>
       )}
 
-      {(view === 'security' || view === 'terms') && (
+      {javaMode&&(view==='security'||view==='account'||view==='feedback')&&<LiveAccountManagement key={view} section={view}/>}
+      {((view === 'security'&&!javaMode)|| view === 'terms') && (
         <SettingsCard><Text style={[styles.detail, styles.cardText]}>Not available</Text></SettingsCard>
       )}
 
@@ -127,8 +131,8 @@ export function ProfileAccountSettings({ view }: { view: AccountSettingsView }) 
       {view === 'about' && (
         <SettingsCard>
           <View style={styles.helpItem}>
-            <Text accessibilityRole="header" style={styles.label}>Wrivo</Text>
-            <Text style={styles.detail}>Wrivo is a place to discover stories, organize your reading library, and write and share stories of your own.</Text>
+            <Text accessibilityRole="header" style={styles.label}>Taleo</Text>
+            <Text style={styles.detail}>Taleo is a place to discover stories, organize your reading library, and write and share stories of your own.</Text>
           </View>
         </SettingsCard>
       )}

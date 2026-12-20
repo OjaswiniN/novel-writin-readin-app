@@ -73,14 +73,17 @@ export function useJavaCloud() {
         for(const b of batch)if(b)catalog.push(b);
       }
       if(current.current===auth&&id===serial.current){setCurrentShelf(data);setRemote(catalog.map(mapBook));setOffline(false)}
-    }catch{
-      if(current.current===auth&&id===serial.current)setOffline(true);
+    }catch(e){
+      if(current.current===auth&&id===serial.current){
+        if(e instanceof ApiError&&e.status===401){current.current=undefined;++serial.current;setCurrentShelf({});setRemote([]);setSession(undefined);setOffline(false)}
+        else setOffline(true);
+      }
     }
   },[]);
-  async function login(name:string,password:string,register:boolean,credential?:string){
+  async function login(name:string,password:string,register:boolean,credential?:string,reactivate=false){
     if(credential)throw Error('Google sign-in is not connected to Java yet.');
     const loginName=name.trim().toLowerCase();
-    const result=await javaRequest<{accountId:string;token:string}>('/auth/'+(register?'register':'login'),undefined,'POST',{loginName,password});
+    const result=await javaRequest<{accountId:string;token:string}>('/auth/'+(reactivate?'reactivate':register?'register':'login'),undefined,'POST',{loginName,password});
     const auth={id:result.accountId,name:loginName,token:result.token};
     current.current=auth;++serial.current;setCurrentShelf({});setRemote([]);setSession(auth);setOffline(false);
     void refresh();

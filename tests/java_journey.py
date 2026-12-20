@@ -1,4 +1,4 @@
-import json, time, urllib.request
+import json, time, urllib.request, urllib.error
 from playwright.sync_api import sync_playwright, expect
 
 API = "http://127.0.0.1:8080/api/v1"
@@ -14,6 +14,14 @@ def call(path, token=None, method="GET", body=None):
     with urllib.request.urlopen(urllib.request.Request(API + path, data=data, headers=headers, method=method), timeout=20) as result:
         text = result.read()
         return json.loads(text) if text else None
+
+def expect_http(status,path,token=None,method="GET",body=None):
+    try:
+        call(path,token,method,body)
+    except urllib.error.HTTPError as error:
+        assert error.code==status, (path,error.code,status)
+        return
+    raise AssertionError("Expected HTTP "+str(status)+" for "+path)
 
 def register(name):
     return call("/auth/register", method="POST", body={"loginName":name,"password":password})["token"]
@@ -121,6 +129,21 @@ with sync_playwright() as p:
     page.get_by_text("Reader profile · 0 unread",exact=True).wait_for()
     page.get_by_role("button",name="Notification preferences",exact=True).click()
     page.get_by_label("Direct messages in-app",exact=True).wait_for()
+    second_reader=call("/auth/login",method="POST",body={"loginName":reader,"password":password})["token"]
+    page.get_by_text("Profile",exact=True).click()
+    page.get_by_role("button",name="Settings",exact=True).click()
+    page.get_by_role("button",name="Password & security",exact=True).click()
+    page.get_by_text("This session",exact=True).wait_for()
+    page.get_by_text("Other session",exact=True).wait_for()
+    page.get_by_role("button",name="Revoke session",exact=True).click()
+    page.get_by_role("button",name="Confirm revoke session",exact=True).click()
+    page.get_by_text("Session revoked.",exact=True).wait_for()
+    expect_http(401,"/account",second_reader)
+    page.get_by_role("button",name="Back to Settings",exact=True).click()
+    page.get_by_role("button",name="Send feedback",exact=True).click()
+    page.get_by_label("Your feedback",exact=True).fill("The test account can send feedback.")
+    page.get_by_role("button",name="Send feedback",exact=True).click()
+    page.get_by_text("Feedback submitted. Thank you!",exact=True).wait_for()
     assert not errors, errors
     browser.close()
 
@@ -140,4 +163,31 @@ assert call("/safety/reader/permissions",reader_token)=={"dmPolicy":"everyone","
 call("/safety/reader/permissions",reader_token,"PUT",{"dmPolicy":"following","invitePolicy":"nobody"})
 assert call("/safety/reader/permissions",reader_token)=={"dmPolicy":"following","invitePolicy":"nobody"}
 assert call("/safety/writer/permissions",token)=={"dmPolicy":"everyone","invitePolicy":"everyone"}
-print("Live Java reading, discussion, group/DM, notifications, auto-refresh and privacy verified.")
+# Separate disposable account: verify shared account lifecycle and session authorization.
+disposable="security_"+suffix
+a=register(disposable)
+b=call("/auth/login",method="POST",body={"loginName":disposable,"password":password})["token"]
+sessions=call("/account/sessions",a)
+assert len(sessions)==2 and sum(s["current"] for s in sessions)==1
+assert all(set(s)=={"id","createdAt","expiresAt","current"} for s in sessions)
+b_id=next(s["id"] for s in sessions if not s["current"])
+call("/account/sessions/"+b_id,token,"DELETE")
+assert call("/account",b)["loginName"]==disposable  # cannot revoke another account
+call("/account/sessions/"+b_id,a,"DELETE")
+expect_http(401,"/account",b)
+new_password="next-correct-horse-battery"
+call("/account/password",a,"POST",{"currentPassword":password,"newPassword":new_password})
+expect_http(401,"/account",a)
+expect_http(401,"/auth/login",method="POST",body={"loginName":disposable,"password":password})
+a=call("/auth/login",method="POST",body={"loginName":disposable,"password":new_password})["token"]
+call("/account/deactivate",a,"POST",{"password":new_password})
+expect_http(401,"/account",a)
+expect_http(401,"/auth/login",method="POST",body={"loginName":disposable,"password":new_password})
+a=call("/auth/reactivate",method="POST",body={"loginName":disposable,"password":new_password})["token"]
+call("/account/logout-all",a,"POST")
+expect_http(401,"/account",a)
+a=call("/auth/login",method="POST",body={"loginName":disposable,"password":new_password})["token"]
+call("/account/delete",a,"POST",{"password":new_password,"confirmation":"DELETE"})
+expect_http(401,"/account",a)
+expect_http(401,"/auth/login",method="POST",body={"loginName":disposable,"password":new_password})
+print("Live Java reading, discussion, group/DM, notifications, privacy, account security and lifecycle verified.")

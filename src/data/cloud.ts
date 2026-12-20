@@ -49,7 +49,8 @@ function useLegacyCloud() {
   useEffect(() => {
     void refresh();
   }, [refresh]);
-  async function login(name: string, password: string, register: boolean, credential?: string) {
+  async function login(name: string, password: string, register: boolean, credential?: string, reactivate = false) {
+    if (reactivate) throw Error('Reactivation is only available with the Java backend.');
     const auth = await call<Session>(
       credential ? 'google' : register ? 'register' : 'login',
       credential

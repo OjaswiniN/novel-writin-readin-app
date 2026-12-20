@@ -18,6 +18,7 @@ export function CloudAccount({ open = false, entry }: { open?: boolean; entry?: 
   const [busy, setBusy] = useState(false),
     [expanded, setExpanded] = useState(open);
   const [create, setCreate] = useState(entry==='signup');
+  const [reactivate,setReactivate]=useState(false);
   const size = Array.from(password).length;
   const score = create && password ? meter.check(password, [name]).score : 0;
   const minimum=javaMode?12:8;
@@ -26,11 +27,12 @@ export function CloudAccount({ open = false, entry }: { open?: boolean; entry?: 
     setBusy(true);
     setError('');
     try {
-      await cloud.login(name, password, create, credential);
+      await cloud.login(name, password, create, credential, reactivate);
       setName('');
       setPassword('');
       setExpanded(false);
       setCreate(false);
+      setReactivate(false);
     } catch (e) {
       setError(String(e));
     } finally {
@@ -65,7 +67,9 @@ export function CloudAccount({ open = false, entry }: { open?: boolean; entry?: 
           {cloud.session
             ? '@' + cloud.session.name + ' · Cloud library'
             : expanded
-              ? create
+              ? reactivate
+                ? 'Reactivate your account'
+                : create
                 ? 'Create your account'
                 : 'Welcome back'
               : 'Guest mode'}
@@ -126,19 +130,21 @@ export function CloudAccount({ open = false, entry }: { open?: boolean; entry?: 
           <View style={row}>
             <Button
               disabled={busy || !name || size < minimum || size > (javaMode?72:256)}
-              label={create ? 'Create account' : 'Sign in'}
+              label={reactivate?'Reactivate account':create ? 'Create account' : 'Sign in'}
               onPress={() => void login(create)}
             />
             <Button
               secondary
               disabled={busy}
-              label={create ? 'Use existing account' : 'Sign up'}
+              label={create||reactivate ? 'Use existing account' : 'Sign up'}
               onPress={() => {
-                setCreate(!create);
+                setReactivate(false);
+                setCreate(reactivate?false:!create);
                 setError('');
               }}
             />
           </View>
+          {javaMode&&!reactivate&&!create&&<Button secondary disabled={busy} label="Reactivate a deactivated account" onPress={()=>{setReactivate(true);setCreate(false);setError('')}}/>}
           {!javaMode&&<GoogleButton onToken={(token) => void login(false, token)} onError={setError} />}
           <Text style={[typography.caption, { color: c.muted }]}>
             {javaMode?'This session ends on reload. Sign in to read the live catalog.':'This session ends on reload. You can read without signing in.'}

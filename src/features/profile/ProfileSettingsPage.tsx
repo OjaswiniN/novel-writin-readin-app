@@ -73,6 +73,7 @@ export function ProfileSettingsPage({
               <SettingsGroup title="Account">
                 <SettingRow label="User profile" icon="person-outline" onPress={onEditProfile} />
                 <SettingRow label="Preview public profile" icon="eye-outline" onPress={onPreviewProfile} />
+                {javaMode&&<SettingRow label={pageTitles.account} icon="person-circle-outline" onPress={()=>onOpenPage('account')}/>}
                 <SettingRow label={pageTitles.security} icon="lock-closed-outline" onPress={() => onOpenPage('security')} />
                 <SettingRow label={pageTitles.notifications} icon="notifications-outline" onPress={() => onOpenPage('notifications')} />
                 <SettingRow label={pageTitles.content} icon="language-outline" onPress={() => onOpenPage('content')} />
@@ -102,6 +103,7 @@ export function ProfileSettingsPage({
 
               <SettingsGroup title="Company & support">
                 <SettingRow label={pageTitles.terms} icon="document-text-outline" onPress={() => onOpenPage('terms')} />
+                {javaMode&&<SettingRow label={pageTitles.feedback} icon="chatbox-ellipses-outline" onPress={()=>onOpenPage('feedback')}/>}
                 <SettingRow label={pageTitles.help} icon="help-circle-outline" onPress={() => onOpenPage('help')} />
                 <SettingRow label={pageTitles.about} icon="information-circle-outline" onPress={() => onOpenPage('about')} />
               </SettingsGroup>
