@@ -1,5 +1,5 @@
 import json, time, urllib.request
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, expect
 
 API = "http://127.0.0.1:8080/api/v1"
 WEB = "http://127.0.0.1:3000/app.html"
@@ -86,6 +86,7 @@ with sync_playwright() as p:
     page.get_by_role("button",name="Refresh messages",exact=True).click()
     page.get_by_label("Write a message",exact=True).fill("Welcome to the community!")
     page.get_by_role("button",name="Send message",exact=True).click()
+    expect(page.get_by_label("Write a message",exact=True)).to_have_value("")
     page.get_by_text("Welcome to the community!",exact=True).wait_for()
     assert call("/chat/writer/groups/"+group_id+"/messages",token)[0]["body"]=="Welcome to the community!"
     page.get_by_role("button",name="Group information",exact=True).click()
@@ -106,6 +107,7 @@ with sync_playwright() as p:
     page.get_by_role("button",name="Refresh request",exact=True).click()
     page.get_by_label("Write a message",exact=True).fill("Hello from reader mode.")
     page.get_by_role("button",name="Send message",exact=True).click()
+    expect(page.get_by_label("Write a message",exact=True)).to_have_value("")
     page.get_by_text("Hello from reader mode.",exact=True).wait_for()
     assert call("/chat/writer/direct/"+direct+"/messages",token)[0]["body"]=="Hello from reader mode."
     assert not errors, errors
