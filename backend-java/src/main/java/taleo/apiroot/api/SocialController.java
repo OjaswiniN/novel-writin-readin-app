@@ -62,6 +62,25 @@ class SocialController {
             t.account(),t.role(),t.account(),t.role(),account,role,t.account(),t.role());
     }
 
+    record Publication(UUID id,UUID bookId,UUID chapterId,String bookTitle,String chapterTitle,
+                       String authorHandle,String authorName,OffsetDateTime createdAt) {}
+
+    @GetMapping("/following/publications")
+    List<Publication> publications(@AuthenticationPrincipal UUID account,@PathVariable String role,
+        @RequestParam(required=false) OffsetDateTime before,@RequestParam(required=false) UUID beforeId,
+        @RequestParam(defaultValue="20") @Min(1) @Max(100) int limit) {
+        profile(account,role);
+        if((before==null)!=(beforeId==null)) throw error(HttpStatus.BAD_REQUEST,"Provide both cursor fields");
+        String sql="select * from following_publications where account_id=? and profile_role=?";
+        var args=new java.util.ArrayList<Object>();args.add(account);args.add(role);
+        if(before!=null){sql+=" and (created_at,id)<(?,?)";args.add(before);args.add(beforeId);}
+        args.add(limit);
+        return jdbc.query(sql+" order by created_at desc,id desc limit ?",(rs,n)->new Publication(
+            rs.getObject("id",UUID.class),rs.getObject("book_id",UUID.class),rs.getObject("chapter_id",UUID.class),
+            rs.getString("book_title"),rs.getString("chapter_title"),rs.getString("author_handle"),
+            rs.getString("author_name"),rs.getObject("created_at",OffsetDateTime.class)),args.toArray());
+    }
+
     @GetMapping("/following")
     List<PublicProfile> following(@AuthenticationPrincipal UUID account,@PathVariable String role,
         @RequestParam(required=false) String afterRole,@RequestParam(required=false) String afterHandle,

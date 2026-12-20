@@ -11,6 +11,7 @@ import { displayFont, platformFont, spacing, typography } from '../../shared/des
 import type { Book } from '../../shared/types/domain';
 import { ReaderAvatar } from '../profile/ReaderAvatar';
 import { discoveryBooks, prioritizeStories } from './readerCatalog';
+import {FollowingFeed} from './FollowingFeed';
 import {ReadingActivityDialog} from './ReadingActivityPanel';
 import { DirectMessagesDialog } from './DirectMessagesDialog';
 import { StoryDetails, StoryRow } from './ReaderStoryPreview';
@@ -122,6 +123,7 @@ export function ReaderHomeScreen() {
           )}
 
           {javaMode&&cloud.session&&!authorFilter&&<Pressable accessibilityRole="button" accessibilityLabel="Open reading activity" onPress={()=>setActivityOpen(true)} style={{flexDirection:'row',alignItems:'center',gap:12,borderRadius:16,padding:14,borderWidth:1,borderColor:palette.line,backgroundColor:palette.panel}}><Ionicons name="calendar-outline" size={24} color={palette.green}/><View style={{flex:1}}><Text style={{color:palette.forest,fontWeight:'700',fontSize:15}}>Your reading activity</Text><Text style={{color:palette.muted,fontSize:13}}>Streaks, calendar & goals · Private</Text></View><Ionicons name="chevron-forward" size={18} color={palette.green}/></Pressable>}
+          {javaMode&&cloud.session&&!authorFilter&&<HomeSection title="Following"><FollowingFeed key={cloud.session.id} token={cloud.session.token}/></HomeSection>}
           <HomeSection title={authorFilter || (demo ? 'Sample stories' : 'For you')} action={authorFilter ? (
             <Pressable accessibilityRole="button" accessibilityLabel="Clear author filter"
               onPress={() => setAuthorFilter('')} style={styles.sectionAction}>

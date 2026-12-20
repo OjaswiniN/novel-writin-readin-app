@@ -2,18 +2,20 @@ import { useEffect, useRef, useState } from 'react';
 import { Pressable, Switch, Text, TextInput, View } from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
 import { useApp } from '../../app/AppProvider';
-import { fetchProfile, javaRequest } from '../../data/javaCloud';
+import { StoryDetails } from '../reader/ReaderStoryPreview';
+import type { Book } from '../../shared/types/domain';
+import { fetchProfile, javaRequest, mapBook, type PublishedBook } from '../../data/javaCloud';
 import { useAppTheme } from '../../shared/design/AppTheme';
 import { Screen } from '../../shared/design/Screen';
 import { LiveMessagesDialog } from '../reader/LiveMessagesDialog';
 
 type Preference={category:string;inApp:boolean;email:boolean};
-type Notice={id:string;category:string;resourceId:string;contextId:string|null;createdAt:string;readAt:string|null};
+type Notice={id:string;category:string;resourceId:string;contextId:string|null;createdAt:string;readAt:string|null;bookTitle:string|null;chapterTitle:string|null;authorName:string|null};
 type Policy='everyone'|'following'|'nobody';
 type Permissions={dmPolicy:Policy;invitePolicy:Policy};
 type Blocked={role:'reader'|'writer';handle:string;displayName:string;createdAt:string};
-const labels:Record<string,string>={follow:'New followers',comment:'Comments',reply:'Comment replies',award:'Awards',vote:'Votes',mention:'Mentions',group_invite:'Group invitations',group_message:'Group messages',dm_request:'Message requests',direct_message:'Direct messages'};
-const eventLabels:Record<string,string>={follow:'You have a new follower',comment:'New comment',reply:'New reply',award:'You received an award',vote:'New vote',mention:'You were mentioned',group_invite:'You received a group invitation',group_message:'New group message',dm_request:'New message request',direct_message:'New direct message'};
+const labels:Record<string,string>={book_update:'Book updates',follow:'New followers',comment:'Comments',reply:'Comment replies',award:'Awards',vote:'Votes',mention:'Mentions',group_invite:'Group invitations',group_message:'Group messages',dm_request:'Message requests',direct_message:'Direct messages'};
+const eventLabels:Record<string,string>={book_update:'New release from an author you follow',follow:'You have a new follower',comment:'New comment',reply:'New reply',award:'You received an award',vote:'New vote',mention:'You were mentioned',group_invite:'You received a group invitation',group_message:'New group message',dm_request:'New message request',direct_message:'New direct message'};
 const choices:Record<Policy,string>={everyone:'Everyone',following:'People I follow',nobody:'Nobody'};
 
 function useIdentity(){
@@ -79,6 +81,7 @@ export function LiveNotificationScreen(){
   const [busy,setBusy]=useState(false);
   const [prefs,setPrefs]=useState(false);
   const [messages,setMessages]=useState(false);
+  const [releaseBook,setReleaseBook]=useState<Book>();
   const lock=useRef(false);
   const epoch=useRef(0);
   const path='/chat/'+role+'/notifications';
@@ -117,9 +120,11 @@ export function LiveNotificationScreen(){
         {prefs?<LiveNotificationPreferences/>:<>
           <View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>{['all','unread',...Object.keys(labels)].map(k=><Action key={k} label={k==='all'?'All':k==='unread'?'Unread':labels[k]??k} selected={filter===k} disabled={busy} onPress={()=>setFilter(k)}/>)}</View>
           {items.map(n=><View key={n.id} style={{backgroundColor:n.readAt?c.surface:c.accentSoft,borderWidth:1,borderColor:c.border,borderRadius:14,padding:14,gap:6}}>
-            <Text style={{color:c.ink,fontWeight:n.readAt?'500':'700'}}>{eventLabels[n.category]??'New activity'}</Text>
+            <Text style={{color:c.ink,fontWeight:n.readAt?'500':'700'}}>{n.category==='book_update'?(n.chapterTitle?'New chapter':'New book')+' · '+(n.bookTitle??'Book update'):eventLabels[n.category]??'New activity'}</Text>
+            {n.category==='book_update'&&<Text style={{color:c.ink}}>{[n.chapterTitle,n.authorName].filter(Boolean).join(' · ')}</Text>}
             <Text style={{color:c.muted,fontSize:12}}>{new Date(n.createdAt).toLocaleString()}{!n.readAt?' · Unread':''}</Text>
             <View style={{flexDirection:'row',gap:6,flexWrap:'wrap'}}>{!n.readAt&&<Action label="Mark read" disabled={busy} onPress={()=>void act(async()=>{await javaRequest(path+'/'+n.id+'/read',token,'PUT');await refresh()})}/>}
+            {role==='reader'&&n.category==='book_update'&&n.contextId&&<Action label="Open book" disabled={busy} onPress={()=>void act(async()=>{const book=await javaRequest<PublishedBook>('/reader/books/'+n.contextId,token);if(!n.readAt)await javaRequest(path+'/'+n.id+'/read',token,'PUT');setReleaseBook(mapBook(book));await refresh()})}/>}
             {messageCategories.includes(n.category)&&<Action label="Open messages" disabled={busy} onPress={()=>void act(async()=>{if(!n.readAt)await javaRequest(path+'/'+n.id+'/read',token,'PUT');setMessages(true);await refresh()})}/>}</View>
           </View>)}
           {!items.length&&!error&&<Text style={{color:c.muted,paddingVertical:24}}>No notifications yet.</Text>}
@@ -127,6 +132,7 @@ export function LiveNotificationScreen(){
         </>}
       </>}
       {!!error&&<Text accessibilityRole="alert" style={{color:c.ink}}>{error}</Text>}
+      {releaseBook&&<StoryDetails book={releaseBook} onClose={()=>setReleaseBook(undefined)}/>}
       {messages&&<LiveMessagesDialog onClose={()=>setMessages(false)}/>}
     </View>
   </Screen>

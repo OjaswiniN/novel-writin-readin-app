@@ -437,4 +437,41 @@ a=call("/auth/login",method="POST",body={"loginName":disposable,"password":new_p
 call("/account/delete",a,"POST",{"password":new_password,"confirmation":"DELETE"})
 expect_http(401,"/account",a)
 expect_http(401,"/auth/login",method="POST",body={"loginName":disposable,"password":new_password})
-print("Live Java reading, discussion, group/DM, notifications, privacy, account security and lifecycle verified.")
+# Release feed: a follow is role-specific, notifications respect preferences,
+# and no draft, blocked author or unpublished story appears.
+feed="/social/reader/following/publications"
+notices="/chat/reader/notifications?category=book_update"
+follow="/social/reader/follows/writer/"+author
+assert call(feed,reader_token)==[]
+call(follow,reader_token,"PUT")
+assert any(x["bookId"]==book and x["chapterId"] is None for x in call(feed,reader_token))
+assert call(notices,reader_token)==[]  # following does not backfill notifications
+release=call("/writer/books/"+book+"/chapters",token,"POST",{"title":"Feed release","body":"A new chapter."})["id"]
+assert not any(x["chapterId"]==release for x in call(feed,reader_token))
+for _ in range(2):
+    call("/writer/books/"+book+"/chapters/"+release+"/publish",token,"POST",{"expectedRevision":1})
+events=call(feed,reader_token)
+assert events[0]["chapterId"]==release and events[0]["chapterTitle"]=="Feed release", events
+assert sum(x["chapterId"]==release for x in events)==1
+n=call(notices,reader_token)
+assert len(n)==1 and n[0]["chapterTitle"]=="Feed release" and n[0]["bookTitle"]=="Java cloud story",n
+assert call("/chat/reader/notifications/unread-count",reader_token)["count"]==1
+assert call(feed+"?limit=1",reader_token)==events[:1]
+from urllib.parse import urlencode
+cursor=urlencode({"before":events[0]["createdAt"],"beforeId":events[0]["id"],"limit":1})
+assert call(feed+"?"+cursor,reader_token)==events[1:2]
+call("/chat/reader/notification-preferences/book_update",reader_token,"PUT",{"inApp":False,"email":False})
+assert any(p["category"]=="book_update" and not p["inApp"] for p in call("/chat/reader/notification-preferences",reader_token))
+muted=call("/writer/books/"+book+"/chapters",token,"POST",{"title":"Muted release","body":"Still visible in the feed."})["id"]
+call("/writer/books/"+book+"/chapters/"+muted+"/publish",token,"POST",{"expectedRevision":1})
+assert call(feed,reader_token)[0]["chapterId"]==muted
+assert call(notices,reader_token)==n
+call("/writer/books/"+book+"/unpublish",token,"POST")
+assert call(feed,reader_token)==[] and call(notices,reader_token)==[]
+assert call("/chat/reader/notifications/unread-count",reader_token)["count"]==0
+call("/writer/books/"+book+"/publish",token,"POST")
+assert len(call(notices,reader_token))==1
+call("/safety/reader/blocks/writer/"+author,reader_token,"PUT")
+assert call(feed,reader_token)==[] and call(notices,reader_token)==[]
+assert call("/chat/reader/notifications/unread-count",reader_token)["count"]==0
+print("Live Java reading, discussion, group/DM, notifications, following feed, privacy, account security and lifecycle verified.")

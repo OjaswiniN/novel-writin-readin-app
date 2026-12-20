@@ -28,11 +28,11 @@ class MessagingController {
     record DirectMessage(UUID id,String body,boolean mine,boolean deleted,OffsetDateTime createdAt) {}
     record GroupMessage(UUID id,String authorRole,String authorHandle,String authorName,String body,boolean mine,boolean deleted,OffsetDateTime createdAt) {}
     record GroupMember(String memberRole) {}
-    record Notice(UUID id,String category,UUID resourceId,UUID contextId,OffsetDateTime createdAt,OffsetDateTime readAt) {}
+    record Notice(UUID id,String category,UUID resourceId,UUID contextId,OffsetDateTime createdAt,OffsetDateTime readAt,String bookTitle,String chapterTitle,String authorName) {}
     record Preference(String category,boolean inApp,boolean email) {}
     record PreferenceInput(@NotNull Boolean inApp,@NotNull Boolean email) {}
     record Unread(long count) {}
-    private static final List<String> CATEGORIES=List.of("follow","comment","reply","award","vote","mention","group_invite","group_message","dm_request","direct_message");
+    private static final List<String> CATEGORIES=List.of("follow","comment","reply","award","vote","mention","group_invite","group_message","dm_request","direct_message","book_update");
 
     @PostMapping("/direct")
     @Transactional
@@ -188,7 +188,7 @@ class MessagingController {
         @RequestParam(defaultValue="30") @Min(1) @Max(100) int limit) {
         profile(account,role);cursor(before,beforeId);
         if(category!=null) category(category);
-        String sql="select * from notifications where account_id=? and profile_role=?";
+        String sql="select * from visible_notifications where account_id=? and profile_role=?";
         var args=new java.util.ArrayList<Object>();args.add(account);args.add(role);
         if(category!=null){sql+=" and category=?";args.add(category);}
         if(unreadOnly)sql+=" and read_at is null";
@@ -200,7 +200,7 @@ class MessagingController {
     @GetMapping("/notifications/unread-count")
     Unread unread(@AuthenticationPrincipal UUID account,@PathVariable String role) {
         profile(account,role);
-        return new Unread(jdbc.queryForObject("select count(*) from notifications where account_id=? and profile_role=? and read_at is null",
+        return new Unread(jdbc.queryForObject("select count(*) from visible_notifications where account_id=? and profile_role=? and read_at is null",
             Long.class,account,role));
     }
 
@@ -223,7 +223,7 @@ class MessagingController {
         profile(account,role);
         return jdbc.query("""
             select c.category,coalesce(p.in_app,true),coalesce(p.email,false)
-            from unnest(array['follow','comment','reply','award','vote','mention','group_invite','group_message','dm_request','direct_message']) c(category)
+            from unnest(array['follow','comment','reply','award','vote','mention','group_invite','group_message','dm_request','direct_message','book_update']) c(category)
             left join notification_preferences p on p.category=c.category and p.account_id=? and p.profile_role=?
             order by c.category
             """,(rs,n)->new Preference(rs.getString(1),rs.getBoolean(2),rs.getBoolean(3)),account,role);
@@ -295,7 +295,7 @@ class MessagingController {
     }
     private static Notice mapNotice(java.sql.ResultSet rs,int n) throws java.sql.SQLException {
         return new Notice(rs.getObject("id",UUID.class),rs.getString("category"),rs.getObject("resource_id",UUID.class),
-            rs.getObject("context_id",UUID.class),rs.getObject("created_at",OffsetDateTime.class),rs.getObject("read_at",OffsetDateTime.class));
+            rs.getObject("context_id",UUID.class),rs.getObject("created_at",OffsetDateTime.class),rs.getObject("read_at",OffsetDateTime.class),rs.getString("book_title"),rs.getString("chapter_title"),rs.getString("author_name"));
     }
     private static void cursor(OffsetDateTime before,UUID beforeId) {
         if((before==null)!=(beforeId==null)) throw error(HttpStatus.BAD_REQUEST,"Provide both cursor fields");
