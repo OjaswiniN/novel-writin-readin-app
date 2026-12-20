@@ -2,7 +2,8 @@ import { javaMode } from '../data/javaCloud';
 import { CloudWriterScreen } from '../features/writer/CloudWriterScreen';
 import { WriterHomeScreen } from '../features/writer/WriterHomeScreen';
 import { WriterBookEditorScreen } from '../features/writer/WriterBookEditorScreen';
-import {useEffect} from 'react';
+import {useEffect,useState} from 'react';
+import {LiveMessagesDialog,inviteToken} from '../features/reader/LiveMessagesDialog';
 import {CloudAccount} from '../features/profile/CloudAccount';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -95,9 +96,13 @@ export function AppNavigator() {
   const { activeMode, loading,cloud } = useApp();
   const mode=Platform.OS==='web'?new URLSearchParams(window.location.search).get('mode'):null;
   const entry=mode==='login'||mode==='signup'?mode:null;
+  const readInvite=()=>Platform.OS==='web'&&javaMode?inviteToken(window.location.href):undefined;
+  const [groupInvite,setGroupInvite]=useState(readInvite);
+  useEffect(()=>{if(Platform.OS!=='web'||!javaMode)return;const changed=()=>setGroupInvite(readInvite());window.addEventListener('hashchange',changed);return()=>window.removeEventListener('hashchange',changed)},[]);
+  function closeInvite(){setGroupInvite(undefined);if(Platform.OS==='web')window.history.replaceState(null,'',window.location.pathname+window.location.search)}
   const wide=useWindowDimensions().width>=880;
   useEffect(()=>{
-    if(entry&&cloud.session)window.history.replaceState(null,'','/app.html');
+    if(entry&&cloud.session)window.history.replaceState(null,'','/app.html'+window.location.hash);
   },[entry,cloud.session]);
   if(entry&&!cloud.session)return <ScrollView style={{backgroundColor:colors.background}} contentContainerStyle={{flexGrow:1,padding:wide?55:16,justifyContent:'center'}}>
     <View style={{width:'100%',maxWidth:1000,alignSelf:'center',gap:wide?55:22,alignItems:'center',flexDirection:wide?'row':'column'}}>
@@ -111,6 +116,6 @@ export function AppNavigator() {
       </View>
     </View>
   </ScrollView>;
-  if (loading) return <View style={styles.loading}><ActivityIndicator color={colors.accent} /></View>; return <RootStack.Navigator screenOptions={{ headerShown: false }}>{activeMode === 'READER' ? <RootStack.Screen name="Reader" component={ReaderNavigator} /> : <RootStack.Screen name="Writer" component={WriterNavigator} />}</RootStack.Navigator>; }
+  if (loading) return <View style={styles.loading}><ActivityIndicator color={colors.accent} /></View>; return <><RootStack.Navigator screenOptions={{ headerShown: false }}>{activeMode === 'READER' ? <RootStack.Screen name="Reader" component={ReaderNavigator} /> : <RootStack.Screen name="Writer" component={WriterNavigator} />}</RootStack.Navigator>{groupInvite&&cloud.session&&<LiveMessagesDialog key={cloud.session.id+'/'+activeMode} initialInvite={groupInvite} onClose={closeInvite}/>}</>; }
 
 const useStyles = createThemedStyles(({ colors }) => ({ loading: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.background }, switcher: { marginRight: spacing.md, paddingVertical: spacing.sm, paddingHorizontal: spacing.md, borderRadius: 20, backgroundColor: colors.accentSoft }, switcherText: { color: colors.accent, fontFamily: platformFont, fontSize: 12, fontWeight: '700' } }));
