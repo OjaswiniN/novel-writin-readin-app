@@ -50,10 +50,15 @@ class TranslationControllerTest {
         mvc.perform(put(w+"/translations/hi").header("Authorization",author).contentType("application/json")
             .content("{\"sourceRevision\":1,\"title\":\"अध्याय\",\"body\":\"मूल कहानी\"}")).andExpect(status().isOk());
         mvc.perform(get(r+"/translations/hi").header("Authorization",reader)).andExpect(status().isNotFound());
+        mvc.perform(get(w+"/translations/hi").param("revision","1").header("Authorization",author)).andExpect(status().isOk()).andExpect(jsonPath("$.body").value("मूल कहानी"));
+        mvc.perform(get(w+"/translations/hi").param("revision","1").header("Authorization",reader)).andExpect(status().isNotFound());
         mvc.perform(post(w+"/publish").header("Authorization",author).contentType("application/json")
             .content("{\"expectedRevision\":1}")).andExpect(status().isOk());
         mvc.perform(post(book+"/publish").header("Authorization",author)).andExpect(status().isOk());
         mvc.perform(get(r+"/translations/hi").header("Authorization",reader)).andExpect(status().isOk()).andExpect(jsonPath("$.origin").value("author"));
+        mvc.perform(get(r+"/translation-options").header("Authorization",reader)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.sourceRevision").value(1)).andExpect(jsonPath("$.allowAi").value(false))
+            .andExpect(jsonPath("$.translations[0].targetLanguage").value("hi"));
         mvc.perform(post(r+"/translations/ja").header("Authorization",reader)).andExpect(status().isForbidden());
         mvc.perform(put(book+"/translation-policy").header("Authorization",reader).contentType("application/json")
             .content("{\"allowAi\":true}")).andExpect(status().isNotFound());

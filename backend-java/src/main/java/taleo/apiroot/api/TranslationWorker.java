@@ -39,13 +39,15 @@ class TranslationWorker {
                 where t.origin='ai' and t.status in ('pending','processing') and
                 ((t.status='processing' and t.attempts>=3 and t.lease_until<=now())
                  or not exists(select 1 from chapters c join books b on b.id=c.book_id
+                   join accounts a on a.id=b.author_id and a.status='active'
                    join book_translation_policy p on p.book_id=b.id and p.allow_ai
                    where c.id=t.chapter_id and c.published_revision=t.source_revision and b.status='published'))
                 """);
             var rows=jdbc.query("""
                 with candidate as (
                   select t.id from chapter_translations t join chapters c on c.id=t.chapter_id
-                  join books b on b.id=c.book_id join book_translation_policy p on p.book_id=b.id and p.allow_ai
+                  join books b on b.id=c.book_id join accounts a on a.id=b.author_id and a.status='active'
+                   join book_translation_policy p on p.book_id=b.id and p.allow_ai
                   where t.origin='ai' and c.published_revision=t.source_revision and b.status='published' and t.attempts<3
                   and ((t.status='pending' and (t.attempts=0 or t.updated_at<now()-interval '30 seconds'))
                        or (t.status='processing' and t.lease_until<=now()))
@@ -73,7 +75,8 @@ class TranslationWorker {
                 update chapter_translations t set status='ready',title=?,body=?,lease_id=null,lease_until=null,updated_at=now()
                 where t.id=? and t.lease_id=? and t.origin='ai' and t.status='processing' and exists(
                   select 1 from chapters c join books b on b.id=c.book_id
-                  join book_translation_policy p on p.book_id=b.id and p.allow_ai
+                  join accounts a on a.id=b.author_id and a.status='active'
+                   join book_translation_policy p on p.book_id=b.id and p.allow_ai
                   where c.id=t.chapter_id and c.published_revision=t.source_revision and b.status='published')
                 """,result.title(),result.body(),job.id(),job.lease()));
         }catch(Exception ex){

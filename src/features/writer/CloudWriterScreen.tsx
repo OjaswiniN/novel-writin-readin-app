@@ -2,6 +2,7 @@ import {useEffect,useState} from 'react';
 import {Text,View} from 'react-native';
 import {useApp} from '../../app/AppProvider';
 import {fetchProfile,javaRequest,type ServerProfile} from '../../data/javaCloud';
+import {WriterTranslationsDialog} from './WriterTranslationsDialog';
 import {WriterAnalyticsDialog} from './WriterAnalyticsDialog';
 import {CloudAccount} from '../profile/CloudAccount';
 import {Screen} from '../../shared/design/Screen';
@@ -35,6 +36,7 @@ function CloudWriter({token,name}:{token:string;name:string}){
   const [busy,setBusy]=useState(false);
   const [message,setMessage]=useState('');
   const [analyticsOpen,setAnalyticsOpen]=useState(false);
+  const [translationsOpen,setTranslationsOpen]=useState(false);
   const bookPath=current?'/writer/books/'+current.id:'';
   async function refresh(){
     const p=await fetchProfile('writer',token);setProfile(p);
@@ -77,6 +79,8 @@ function CloudWriter({token,name}:{token:string;name:string}){
     </>:<>
       <Button secondary label="Back to cloud books" disabled={busy} onPress={()=>{setCurrent(undefined);setDraft(undefined);void run(refresh)}}/>
       <Text style={[typography.heading,{color:colors.ink}]}>{current.title} · {current.status}</Text>
+      <Button secondary label="Story translations" disabled={busy} onPress={()=>setTranslationsOpen(true)}/>
+      {translationsOpen&&<WriterTranslationsDialog book={current} chapters={chapters} token={token} onClose={()=>setTranslationsOpen(false)}/>}
       <Field label="Discovery tags (comma-separated)" value={tags} onChangeText={setTags}/>
       <Text style={{color:colors.muted}}>Add up to 10 genre, mood or theme tags. Unpublish before changing live tags.</Text>
       <Button secondary label="Save discovery tags" disabled={busy||current.status==='published'} onPress={()=>void run(async()=>{

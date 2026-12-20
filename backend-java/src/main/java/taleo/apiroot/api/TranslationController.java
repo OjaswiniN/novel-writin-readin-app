@@ -27,6 +27,7 @@ class TranslationController {
     record Translation(UUID id,int sourceRevision,String targetLanguage,String origin,String status,String title,String body,OffsetDateTime updatedAt) {}
     record TranslationSummary(String targetLanguage,String origin,String status,int sourceRevision) {}
     record Source(int revision,String language,boolean allowAi) {}
+    record ReaderOptions(int sourceRevision,String sourceLanguage,boolean allowAi,boolean aiAvailable,List<String> targetLanguages,List<TranslationSummary> translations) {}
 
     @GetMapping("/reader/translation-languages")
     LanguageCatalog languages(){return new LanguageCatalog(LANGUAGES,worker.available());}
@@ -78,6 +79,13 @@ class TranslationController {
             TranslationController::mapSummary,chapter,revision);
     }
 
+    @GetMapping("/writer/books/{book}/chapters/{chapter}/translations/{language}")
+    Translation writerGet(@AuthenticationPrincipal UUID account,@PathVariable UUID book,@PathVariable UUID chapter,
+        @PathVariable String language,@RequestParam @Min(1) int revision) {
+        String source=ownBook(account,book,false);ownChapter(book,chapter);
+        return find(chapter,revision,language(language,source));
+    }
+
     @DeleteMapping("/writer/books/{book}/chapters/{chapter}/translations/{language}")
     @Transactional
     @ResponseStatus(HttpStatus.NO_CONTENT)
@@ -88,10 +96,21 @@ class TranslationController {
             chapter,revision,language.toLowerCase(Locale.ROOT));
     }
 
+    @GetMapping("/reader/books/{book}/chapters/{chapter}/translation-options")
+    @Transactional
+    ReaderOptions options(@PathVariable UUID book,@PathVariable UUID chapter) {
+        Source source=published(book,chapter);
+        String base=source.language().toLowerCase(Locale.ROOT).split("-",2)[0];
+        return new ReaderOptions(source.revision(),source.language(),source.allowAi(),worker.available(),
+            LANGUAGES.stream().filter(t->!t.equals(base)).toList(),readerSummaries(chapter,source));
+    }
+
     @GetMapping("/reader/books/{book}/chapters/{chapter}/translations")
     @Transactional
     List<TranslationSummary> readerList(@PathVariable UUID book,@PathVariable UUID chapter){
-        Source source=published(book,chapter);
+        return readerSummaries(chapter,published(book,chapter));
+    }
+    private List<TranslationSummary> readerSummaries(UUID chapter,Source source){
         return jdbc.query("""
             select target_language,origin,status,source_revision from chapter_translations
             where chapter_id=? and source_revision=? and (origin='author' or ?) order by target_language
@@ -110,7 +129,7 @@ class TranslationController {
     @PostMapping("/reader/books/{book}/chapters/{chapter}/translations/{language}")
     @Transactional
     Translation request(@PathVariable UUID book,@PathVariable UUID chapter,@PathVariable String language) {
-        Source source=published(book,chapter);
+        Source source=published(book,chapter,true);
         String target=language(language,source.language());
         var current=jdbc.query("select * from chapter_translations where chapter_id=? and source_revision=? and target_language=?",
             TranslationController::mapTranslation,chapter,source.revision(),target);
@@ -118,6 +137,12 @@ class TranslationController {
         if(!source.allowAi())throw error(HttpStatus.FORBIDDEN,"Author has not enabled AI translation");
         if(!current.isEmpty())return current.getFirst();
         if(!worker.available())throw error(HttpStatus.SERVICE_UNAVAILABLE,"Translation provider is not configured");
+        // Serialize new jobs per book: duplicate requests do not consume another slot.
+        Long daily=jdbc.queryForObject("""
+            select count(*) from chapter_translations t join chapters c on c.id=t.chapter_id
+            where c.book_id=? and t.origin='ai' and t.created_at>=now()-interval '24 hours'
+            """,Long.class,book);
+        if(daily!=null&&daily>=20)throw error(HttpStatus.TOO_MANY_REQUESTS,"Daily book translation request limit reached");
         jdbc.update("""
             insert into chapter_translations(id,chapter_id,source_revision,target_language,origin,status)
             values (?,?,?,?,'ai','pending') on conflict(chapter_id,source_revision,target_language) do nothing
@@ -126,7 +151,10 @@ class TranslationController {
     }
 
     private Source published(UUID book,UUID chapter) {
-        String language=one(jdbc.query("select language from books where id=? and status='published' for share",(rs,n)->rs.getString(1),book));
+        return published(book,chapter,false);
+    }
+    private Source published(UUID book,UUID chapter,boolean lock){
+        String language=one(jdbc.query("select b.language from books b join accounts a on a.id=b.author_id where b.id=? and b.status='published' and a.status='active'"+(lock?" for update of b":" for share of b"),(rs,n)->rs.getString(1),book));
         int revision=one(jdbc.query("select published_revision from chapters where book_id=? and id=? and published_revision is not null",
             (rs,n)->rs.getInt(1),book,chapter));
         return new Source(revision,language,allowed(book));

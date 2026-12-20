@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { paragraphs } from '../writer/paragraphs';
+import {ChapterTranslationView} from './ChapterTranslationView';
 import { LiveCommentPanel, paragraphRange } from './LiveCommentPanel';
 import type { Chapter } from '../../shared/types/domain';
 import { useState, useEffect, useRef, type ReactNode, type ComponentRef } from 'react';
@@ -12,11 +13,12 @@ import { row } from '../../shared/design/Controls';
 import { useAppTheme } from '../../shared/design/AppTheme';
 import { typography } from '../../shared/design/theme';
 
-export function ReadingRoom({ book, close,onPageProgress,onChapterFinished,chapterOptions,activeChapter,onSelectChapter }: {
+export function ReadingRoom({ book, close,onPageProgress,onChapterFinished,chapterOptions,activeChapter,onSelectChapter,translationSource }: {
   book: Book; close: () => void;
   onPageProgress?:(chapter:Chapter,offset:number)=>Promise<void>;
   onChapterFinished?:()=>void;
   chapterOptions?:string[];activeChapter?:number;onSelectChapter?:(index:number)=>void;
+  translationSource?:{chapterId:string;revision:number};
 }) {
   const { cloud } = useApp();
   const { colors: base } = useAppTheme();
@@ -34,6 +36,7 @@ export function ReadingRoom({ book, close,onPageProgress,onChapterFinished,chapt
   const [inlineComments,setInlineComments]=useState(false);
   const [commentTarget,setCommentTarget]=useState<{chapter:number;paragraph?:string}|null>(null);
   const [tools,setTools]=useState(false);
+  const [translationOpen,setTranslationOpen]=useState(false);
   const [focus,setFocus]=useState(false);
   const [query,setQuery]=useState('');
   const [tool,setTool]=useState('Search');
@@ -137,6 +140,7 @@ export function ReadingRoom({ book, close,onPageProgress,onChapterFinished,chapt
   useEffect(()=>{scrollY.current=0;scrollRef.current?.scrollTo({y:0,animated:false})},[position]);
   useEffect(()=>{if(!autoScroll||settings||tools||contents||selection||commentTarget)return;const timer=setInterval(()=>{scrollY.current+=scrollSpeed/10;scrollRef.current?.scrollTo({y:scrollY.current,animated:false})},100);return()=>clearInterval(timer)},[autoScroll,scrollSpeed,settings,tools,contents,selection,commentTarget,position]);
   useEffect(()=>{if(!autoScroll||!sleepMinutes)return;const timer=setTimeout(()=>setAutoScroll(false),sleepMinutes*60000);return()=>clearTimeout(timer)},[autoScroll,sleepMinutes]);
+  if(translationOpen&&translationSource)return <Modal onRequestClose={()=>setTranslationOpen(false)}><SafeAreaView style={{flex:1,backgroundColor:c.surface}}><View style={{flex:1,maxWidth:720,width:'100%',alignSelf:'center',padding:20}}><ChapterTranslationView bookId={book.id} chapterId={translationSource.chapterId} revision={translationSource.revision} colors={c} fontSize={size} onBack={()=>setTranslationOpen(false)} onFinish={()=>{setTranslationOpen(false);void go(position,true,true)}}/></View></SafeAreaView></Modal>;
   return (
     <Modal onRequestClose={() => void go(position, true)}>
       <SafeAreaView style={{ flex: 1, backgroundColor: c.surface }}>
@@ -151,7 +155,7 @@ export function ReadingRoom({ book, close,onPageProgress,onChapterFinished,chapt
           </View>}
           {!!markError&&<Text style={{color:c.ink}}>{markError}</Text>}
           {tools&&!focus&&<View style={{padding:12,borderRadius:12,borderWidth:1,borderColor:c.border,gap:8}}>
-            <View style={{flexDirection:'row',flexWrap:'wrap',gap:4}}>{(tool==='Menu'?['Search','Bookmarks','Ask the book','Translate','Recap','Characters','Listen','Focus','Offline reading','Chapter comments']:['Menu']).map(t=><ReaderButton key={t} secondary label={t} onPress={()=>{if(t==='Focus'){setFocus(true);setTools(false)}else if(t==='Chapter comments'){setCommentTarget({chapter:chapterStart});setTools(false);setAutoScroll(false)}else setTool(t)}}/>)}</View>
+            <View style={{flexDirection:'row',flexWrap:'wrap',gap:4}}>{(tool==='Menu'?['Search','Bookmarks','Ask the book','Translate','Recap','Characters','Listen','Focus','Offline reading','Chapter comments']:['Menu']).map(t=><ReaderButton key={t} secondary label={t} onPress={()=>{if(t==='Translate'&&translationSource){setTranslationOpen(true);setTools(false);setAutoScroll(false);setSelection(null)}else if(t==='Focus'){setFocus(true);setTools(false)}else if(t==='Chapter comments'){setCommentTarget({chapter:chapterStart});setTools(false);setAutoScroll(false)}else setTool(t)}}/>)}</View>
             {tool==='Menu'?null:tool==='Search'?<><TextInput value={query} onChangeText={setQuery} placeholder="Find in book" placeholderTextColor={c.muted} style={{color:c.ink,borderWidth:1,borderColor:c.border,padding:10,borderRadius:8}}/><ScrollView style={{maxHeight:140}}>{query.trim().length>1&&pages.map((p,i)=>p.body.toLowerCase().includes(query.trim().toLowerCase())?<ReaderButton key={i} secondary label={p.title+' · Page '+(i+1)} onPress={()=>{setTools(false);void go(i)}}/>:null)}</ScrollView></>:tool==='Bookmarks'?<ScrollView style={{maxHeight:140}}>{marks.length?marks.filter(n=>Number.isInteger(n)&&n>=0&&n<pages.length).map(n=><ReaderButton key={n} secondary label={(pages[n]?.title??'Chapter')+' · Page '+(n+1)} onPress={()=>{setTools(false);void go(n)}}/>):<Text style={{color:c.muted}}>No bookmarks yet.</Text>}</ScrollView>:<><Text style={{color:c.ink,fontWeight:'600'}}>{tool}</Text><Text style={{color:c.muted}}>{tool==='Ask the book'?'Planned: answers limited to your reading position.':tool==='Transitions'?'Planned: page curl, slide, fade and continuous scroll.':tool==='Characters'?'Planned: spoiler-free character directory.':tool==='Recap'?'Planned: recap of previously read chapters.':'This service is not connected yet.'}</Text></>}
           </View>}
           {settings&&<ScrollView style={{maxHeight:340}} contentContainerStyle={{gap:10,padding:12,borderWidth:1,borderColor:c.border,borderRadius:14}}>
@@ -163,7 +167,8 @@ export function ReadingRoom({ book, close,onPageProgress,onChapterFinished,chapt
           {settingSection==='Reading layout'&&<View style={{gap:6}}><ReaderButton secondary={!continuous} label="Continue at page end" onPress={()=>setContinuous(!continuous)}/><ReaderButton secondary={!swipe} label={swipe?'Swipe navigation on':'Swipe navigation off'} onPress={()=>setSwipe(!swipe)}/><Text style={{color:c.muted}}>{continuous?'On · Next page opens when you reach the bottom while scrolling.':'Off · Use page navigation.'}</Text></View>}
           {settingSection==='Auto-scroll'&&<View style={{gap:6}}><ReaderButton label={autoScroll?'Pause auto-scroll':'Start auto-scroll'} onPress={()=>{setAutoScroll(!autoScroll);setSettings(false)}}/><Text style={{color:c.ink}}>Speed</Text><View style={{flexDirection:'row',flexWrap:'wrap'}}>{[12,24,48].map((v,i)=><ReaderButton key={v} secondary={scrollSpeed!==v} label={['Slow','Medium','Fast'][i]??'Speed'} onPress={()=>setScrollSpeed(v)}/>)}</View><Text style={{color:c.ink}}>Sleep timer</Text><View style={{flexDirection:'row',flexWrap:'wrap'}}>{[0,5,15,30,60].map(v=><ReaderButton key={v} secondary={sleepMinutes!==v} label={v?v+' min':'Off'} onPress={()=>setSleepMinutes(v)}/>)}</View></View>}
           {settingSection==='Accessibility'&&<ReaderButton secondary={!ruler} label={ruler?'Reading guide on':'Reading guide off'} onPress={()=>setRuler(!ruler)}/>}
-          {['Audio & narration','Language'].includes(settingSection)&&<Text style={{color:c.muted}}>Additional controls are planned for this section.</Text>}
+          {settingSection==='Language'&&translationSource&&<ReaderButton label="Change reading language" onPress={()=>{setTranslationOpen(true);setSettings(false);setAutoScroll(false);setSelection(null)}}/>}
+          {(settingSection==='Audio & narration'||(settingSection==='Language'&&!translationSource))&&<Text style={{color:c.muted}}>Additional controls are planned for this section.</Text>}
           {settingSection==='Reading interactions'&&<ReaderButton secondary={!inlineComments} label={inlineComments?'Inline comments on':'Inline comments off'} onPress={()=>setInlineComments(!inlineComments)}/>}
           <Text style={{color:c.muted}}>Appearance changes are saved for this book.</Text>
           <ReaderButton secondary label="Save as default for other books" onPress={()=>void applyDefaults()}/>

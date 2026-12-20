@@ -58,7 +58,7 @@ export function LiveReadingRoom({book,close}:{book:Book;close:()=>void}){
     const p=progress.current;
     const position=p?.chapterId===chapter.id&&p.chapterRevision===chapter.revision?pageIndex(chapter.body,p.position):0;
     return <ReadingRoom key={chapter.id+'/'+chapter.revision} book={{...book,chapters:[chapter],position}}
-      close={exit} onPageProgress={(_chapter,offset)=>save(chapter,offset)}
+      close={exit} translationSource={{chapterId:chapter.id,revision:chapter.revision}} onPageProgress={(_chapter,offset)=>save(chapter,offset)}
       chapterOptions={items.map(i=>i.title)} activeChapter={index}
       onSelectChapter={setIndex}
       onChapterFinished={index<items.length-1?()=>setIndex(index+1):undefined}/>;

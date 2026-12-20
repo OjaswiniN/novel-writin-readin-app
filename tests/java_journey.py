@@ -35,6 +35,7 @@ for title, body in [("First chapter","The first page is live."),("Second chapter
     chapter=call("/writer/books/"+book+"/chapters",token,"POST",{"title":title,"body":body})["id"]
     call("/writer/books/"+book+"/chapters/"+chapter+"/publish",token,"POST",{"expectedRevision":1})
     if title=="First chapter": first_chapter=chapter
+call("/writer/books/"+book+"/chapters/"+first_chapter+"/translations/hi",token,"PUT",{"sourceRevision":1,"title":"पहला अध्याय","body":"पहला पन्ना पढ़ने के लिए उपलब्ध है।"})
 call("/writer/books/"+book+"/publish",token,"POST")
 root="/social/reader/books/"+book+"/chapters/"+first_chapter
 seed=call("/social/writer/books/"+book+"/chapters/"+first_chapter+"/comments",token,"POST",{"chapterRevision":1,"body":"Welcome to the story!","anonymous":False})["id"]
@@ -63,6 +64,12 @@ with sync_playwright() as p:
     page.get_by_text("Save to library",exact=True).last.click()
     page.get_by_text("In your library",exact=True).wait_for()
     page.get_by_text("Read now",exact=True).last.click()
+    page.get_by_text("The first page is live.",exact=True).wait_for()
+    page.get_by_role("button",name="More reading options",exact=True).click()
+    page.get_by_role("button",name="Translate",exact=True).click()
+    page.get_by_role("button",name="Hindi · Author",exact=True).click()
+    page.get_by_text("पहला पन्ना पढ़ने के लिए उपलब्ध है।",exact=True).wait_for()
+    page.get_by_role("button",name="Back to original",exact=True).click()
     page.get_by_text("The first page is live.",exact=True).wait_for()
     page.get_by_role("button",name="Chapter comments",exact=True).last.click()
     page.get_by_label("Reader display name",exact=True).fill("Live reader")
@@ -202,6 +209,16 @@ with sync_playwright() as p:
     writer_page.get_by_text("1. First chapter",exact=True).wait_for()
     writer_page.get_by_role("button",name="Last 7 days",exact=True).click()
     writer_page.get_by_text("2. Second chapter",exact=True).wait_for()
+    writer_page.get_by_role("button",name="Close dialog",exact=True).click()
+    writer_page.get_by_text("Cloud drafts",exact=True).click()
+    writer_page.get_by_role("button",name="Open manuscript",exact=True).click()
+    writer_page.get_by_role("button",name="Story translations",exact=True).click()
+    writer_page.get_by_role("button",name="First chapter",exact=True).click()
+    writer_page.get_by_role("button",name="Hindi · author ready",exact=True).click()
+    expect(writer_page.get_by_label("Translated chapter title",exact=True)).to_have_value("पहला अध्याय")
+    writer_page.get_by_label("Translated chapter text",exact=True).fill("पहला पन्ना अब उपलब्ध है।")
+    writer_page.get_by_role("button",name="Save author translation",exact=True).click()
+    writer_page.get_by_text("Author translation saved for revision 1.",exact=True).wait_for()
     assert not errors, errors
     browser.close()
 
