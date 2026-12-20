@@ -20,13 +20,15 @@ export function ReadingActivityDialog({onClose}:{onClose:()=>void}){
 }
 export function ReadingActivityPanel(){
   const {cloud}=useApp();const token=cloud.session?.token;const {colors:c,palette}=useAppTheme();
+  const [completions,setCompletions]=useState<{completedChapters:number;completedBooks:number}>();
   const [summary,setSummary]=useState<Activity>();const [month,setMonth]=useState('');const [days,setDays]=useState<string[]>([]);
   const [settings,setSettings]=useState<Settings>();const [busy,setBusy]=useState(false);const [calendarBusy,setCalendarBusy]=useState(false);
   const [error,setError]=useState('');const [calendarError,setCalendarError]=useState('');const [notice,setNotice]=useState('');const [confirm,setConfirm]=useState(false);
   const [reload,setReload]=useState(0);const epoch=useRef(0);const lock=useRef(false);
   useEffect(()=>{
-    const id=++epoch.current;setSummary(undefined);setSettings(undefined);setMonth('');setError('');setConfirm(false);setBusy(!!token);
+    const id=++epoch.current;setSummary(undefined);setCompletions(undefined);setSettings(undefined);setMonth('');setError('');setConfirm(false);setBusy(!!token);
     if(token)javaRequest<Activity>('/reader/activity',token).then(v=>{if(id===epoch.current){setSummary(v);setSettings(v.settings);setMonth(v.today.slice(0,7))}}).catch(e=>{if(id===epoch.current)setError(errorText(e))}).finally(()=>{if(id===epoch.current)setBusy(false)});
+    if(token)void javaRequest<{completedChapters:number;completedBooks:number}>('/reader/activity/completions',token).then(v=>{if(id===epoch.current)setCompletions(v)}).catch(()=>{});
     return()=>{epoch.current++}
   },[token,reload]);
   useEffect(()=>{
@@ -81,7 +83,7 @@ export function ReadingActivityPanel(){
       </View>
       {calendarBusy?<Text style={{color:c.muted}}>Loading calendar…</Text>:calendarError?<Text accessibilityRole="alert" style={{color:c.ink}}>{calendarError}</Text>:<Text style={{color:c.muted}}>{days.length} active {days.length===1?'day':'days'} this month · filled circles mark reading days.</Text>}
     </View>
-    <View style={card}><Text style={{color:c.ink,fontSize:17,fontWeight:'700'}}>Your reading collection</Text><View style={row}>{metric(summary.booksWithProgress,'Books with progress')}{metric(summary.savedBooks,'Saved books')}{metric(summary.highlights,'Highlights')}{metric(summary.bookmarks,'Bookmarks')}</View></View>
+    <View style={card}><Text style={{color:c.ink,fontSize:17,fontWeight:'700'}}>Your reading collection</Text><View style={row}>{metric(summary.booksWithProgress,'Books with progress')}{metric(summary.savedBooks,'Saved books')}{metric(summary.highlights,'Highlights')}{metric(summary.bookmarks,'Bookmarks')}{completions&&<>{metric(completions.completedChapters,'Chapters completed')}{metric(completions.completedBooks,'Books completed')}</>}</View></View>
     <View style={card}>
       <Text style={{color:c.ink,fontWeight:'700'}}>Calendar timezone</Text>
       <Field label="Timezone" value={settings.timezone} onChangeText={timezone=>{setSettings({...settings,timezone});setNotice('')}} editable={!busy} autoCapitalize="none" maxLength={80} placeholder="Asia/Kolkata"/>

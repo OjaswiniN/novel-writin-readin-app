@@ -1,3 +1,4 @@
+import {WriterReaderGuide} from './WriterReaderGuide';
 import {useEffect,useState} from 'react';
 import {Text,View} from 'react-native';
 import {useApp} from '../../app/AppProvider';
@@ -100,6 +101,7 @@ function CloudWriter({token,name}:{token:string;name:string}){
         <View style={row}><Button label="Save cloud draft" disabled={busy} onPress={()=>void run(save)}/>
           <Button label="Publish saved chapter" disabled={busy} onPress={()=>void run(async()=>{await javaRequest(bookPath+'/chapters/'+draft.id+'/publish',token,'POST',{expectedRevision:draft.revision});setChapters(await javaRequest<Summary[]>(bookPath+'/chapters',token));setMessage('Saved chapter revision published.')})}/>
           <Button secondary label="Reload saved draft" disabled={busy} onPress={()=>void run(()=>loadChapter(draft.id))}/></View>
+        {chapters.find(c=>c.id===draft.id)?.publishedRevision&&<WriterReaderGuide key={draft.id} bookId={current.id} chapterId={draft.id} revision={chapters.find(c=>c.id===draft.id)!.publishedRevision!} token={token}/>}
       </>}
     </>}
   </View></Screen>;

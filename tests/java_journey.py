@@ -37,6 +37,8 @@ for title, body in [("First chapter","The first page is live."),("Second chapter
     if title=="First chapter": first_chapter=chapter
 call("/writer/books/"+book+"/chapters/"+first_chapter+"/translations/hi",token,"PUT",{"sourceRevision":1,"title":"पहला अध्याय","body":"पहला पन्ना पढ़ने के लिए उपलब्ध है।"})
 call("/writer/books/"+book+"/publish",token,"POST")
+call("/writer/books/"+book+"/chapters/"+first_chapter+"/reader-guide",token,"PUT",{"expectedRevision":1,"recap":"The opening page introduced Mira.","characters":[{"name":"Mira","details":"Introduced on the first page."}]})
+call("/writer/books/"+book+"/chapters/"+chapter+"/reader-guide",token,"PUT",{"expectedRevision":1,"recap":"Later chapter recap.","characters":[{"name":"Later character","details":"Only after chapter two."}]})
 root="/social/reader/books/"+book+"/chapters/"+first_chapter
 seed=call("/social/writer/books/"+book+"/chapters/"+first_chapter+"/comments",token,"POST",{"chapterRevision":1,"body":"Welcome to the story!","anonymous":False})["id"]
 
@@ -67,6 +69,14 @@ with sync_playwright() as p:
     page.get_by_text("Read now",exact=True).last.click()
     page.get_by_text("The first page is live.",exact=True).wait_for()
     page.get_by_role("button",name="More reading options",exact=True).click()
+    page.get_by_role("button",name="Book search",exact=True).click()
+    page.get_by_label("Search book text",exact=True).fill("second chapter")
+    page.get_by_role("button",name="Search across book",exact=True).click()
+    page.get_by_text("No matches in the selected scope.",exact=True).wait_for()
+    page.get_by_role("button",name="Include unread chapters: Off",exact=True).click()
+    page.get_by_role("button",name="Search across book",exact=True).click()
+    page.get_by_role("button",name="Open match · Second chapter",exact=True).wait_for()
+    page.get_by_role("button",name="Menu",exact=True).click()
     page.get_by_role("button",name="Translate",exact=True).click()
     page.get_by_role("button",name="Hindi · Author",exact=True).click()
     page.get_by_text("पहला पन्ना पढ़ने के लिए उपलब्ध है।",exact=True).wait_for()
@@ -96,6 +106,15 @@ with sync_playwright() as p:
     page.get_by_role("button",name="Close comments",exact=True).click()
     page.get_by_text("Next chapter",exact=True).last.click()
     page.get_by_text("The second chapter is live.",exact=True).wait_for()
+    page.get_by_role("button",name="More reading options",exact=True).click()
+    page.get_by_role("button",name="Recap",exact=True).click()
+    page.get_by_text("The opening page introduced Mira.",exact=True).wait_for()
+    expect(page.get_by_text("Later chapter recap.",exact=True)).to_have_count(0)
+    page.get_by_role("button",name="Menu",exact=True).click()
+    page.get_by_role("button",name="Characters",exact=True).click()
+    page.get_by_text("Introduced on the first page.",exact=True).wait_for()
+    expect(page.get_by_text("Later character",exact=True)).to_have_count(0)
+    page.get_by_role("button",name="More reading options",exact=True).click()
     page.get_by_text("Finish",exact=True).last.click()
     page.get_by_text("Read now",exact=True).last.wait_for()
     submit_report(page,"Report story","Test story report")
@@ -150,7 +169,7 @@ with sync_playwright() as p:
     page=context.new_page()
     page.set_default_timeout(20000)
     page.on("pageerror",lambda e:errors.append(str(e)))
-    page.goto(WEB)
+    page.goto(WEB+"?mode=offline")
     page.get_by_text("Offline library",exact=True).wait_for()
     page.get_by_label("Device passphrase",exact=True).fill("wrong-passphrase")
     page.get_by_role("button",name="Unlock downloads",exact=True).click()
@@ -330,6 +349,10 @@ assert any(x["bookId"]==book and x["chapterId"]==first_chapter for x in call("/r
 assert any(b["bookId"]==book for b in call("/reader/library",reader_token))
 bookmarks=call("/reader/annotations?kind=bookmark",reader_token)
 assert {m["chapterId"] for m in bookmarks}=={first_chapter,chapter}, bookmarks
+assert call("/reader/activity/completions",reader_token)=={"completedChapters":2,"completedBooks":1}
+assert len(call("/reader/books/"+book+"/guides?throughChapterId="+first_chapter,reader_token))==1
+assert len(call("/reader/books/"+book+"/guides?throughChapterId="+chapter,reader_token))==2
+expect_http(404,"/writer/books/"+book+"/chapters/"+first_chapter+"/reader-guide",reader_token)
 progress=call("/reader/progress/"+book,reader_token)
 assert progress["chapterId"]==chapter and progress["position"]>0, progress
 comments=call(root+"/comments?expectedRevision=1",reader_token)

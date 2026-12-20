@@ -151,6 +151,7 @@ class ReaderLibraryController {
                 """,input.chapterId(),input.chapterRevision(),input.position(),owner,book,input.expectedVersion());
         }
         if(changed==0) throw error(HttpStatus.CONFLICT,"Progress changed; reload before syncing");
+        if(input.position()==length)jdbc.update("insert into reader_chapter_completions(account_id,chapter_id,revision) values (?,?,?) on conflict do nothing",owner,input.chapterId(),input.chapterRevision());
         return progress(owner,book);
     }
 
@@ -167,13 +168,17 @@ class ReaderLibraryController {
 
     @DeleteMapping("/history/{book}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Transactional
     void clearBookHistory(@AuthenticationPrincipal UUID owner,@PathVariable UUID book) {
+        jdbc.update("delete from reader_chapter_completions where account_id=? and chapter_id in (select id from chapters where book_id=?)",owner,book);
         jdbc.update("delete from reading_progress where account_id=? and book_id=?",owner,book);
     }
 
     @DeleteMapping("/history")
     @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Transactional
     void clearHistory(@AuthenticationPrincipal UUID owner) {
+        jdbc.update("delete from reader_chapter_completions where account_id=?",owner);
         jdbc.update("delete from reading_progress where account_id=?",owner);
     }
 

@@ -24,6 +24,7 @@ export function LiveReadingRoom({book,close,initialAnchor,downloaded=false}:{boo
   const localPosition=useRef<{chapterId:string;chapterRevision:number;position:number}|undefined>(undefined);
   const [items,setItems]=useState<ChapterSummary[]>([]);
   const [index,setIndex]=useState(-1);
+  const [searchJump,setSearchJump]=useState(0);
   const [chapter,setChapter]=useState<ServerChapter>();
   const [error,setError]=useState('');
   const [retry,setRetry]=useState(0);
@@ -108,8 +109,9 @@ export function LiveReadingRoom({book,close,initialAnchor,downloaded=false}:{boo
     const p=localPosition.current??progress.current;
     const initial=anchor.current;
     const position=initial?.chapterId===chapter.id ? (initial.revision===chapter.revision?pageIndex(chapter.body,initial.offset):0) : p?.chapterId===chapter.id&&p.chapterRevision===chapter.revision?pageIndex(chapter.body,p.position):0;
-    return <ReadingRoom key={chapter.id+'/'+chapter.revision} book={{...book,chapters:[chapter],position}}
+    return <ReadingRoom key={chapter.id+'/'+chapter.revision+'/'+searchJump} book={{...book,chapters:[chapter],position}}
       close={exit} offlineSource={offline} translationSource={{chapterId:chapter.id,revision:chapter.revision}} onPageProgress={(_chapter,offset)=>save(chapter,offset)}
+      onOpenSearchResult={hit=>{const target=items.findIndex(i=>i.id===hit.chapterId);if(target<0)return;anchor.current={chapterId:hit.chapterId,revision:hit.revision,offset:hit.offset};setIndex(target);setSearchJump(v=>v+1)}}
       chapterOptions={items.map(i=>i.title)} activeChapter={index}
       onSelectChapter={i=>{anchor.current=undefined;setIndex(i)}}
       onChapterFinished={index<items.length-1?()=>{anchor.current=undefined;setIndex(index+1)}:undefined}/>;
