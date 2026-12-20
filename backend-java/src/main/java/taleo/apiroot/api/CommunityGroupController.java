@@ -102,6 +102,17 @@ class CommunityGroupController {
         jdbc.update("delete from community_groups where id=?",id);
     }
 
+    @GetMapping("/{id}/membership")
+    Membership myMembership(@AuthenticationPrincipal UUID account,@PathVariable String role,@PathVariable UUID id) {
+        return member(id,account,role);
+    }
+
+    record Capabilities(boolean creationEnabled) {}
+    @GetMapping("/capabilities")
+    Capabilities capabilities(@AuthenticationPrincipal UUID account,@PathVariable String role) {
+        profile(account,role);return new Capabilities(creationEnabled);
+    }
+
     @GetMapping("/{id}/members")
     @Transactional
     List<Member> members(@AuthenticationPrincipal UUID account,@PathVariable String role,@PathVariable UUID id,
