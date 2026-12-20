@@ -69,6 +69,45 @@ with sync_playwright() as p:
     page.get_by_text("The second chapter is live.",exact=True).wait_for()
     page.get_by_text("Finish",exact=True).last.click()
     page.get_by_text("Read now",exact=True).last.wait_for()
+    page.get_by_role("button",name="Close story details",exact=True).click()
+    page.get_by_role("button",name="Direct messages",exact=True).click()
+    page.get_by_role("button",name="New group",exact=True).click()
+    page.get_by_label("Group name",exact=True).fill("Java readers club")
+    page.get_by_role("button",name="Create group",exact=True).click()
+    page.get_by_role("button",name="Group information",exact=True).click()
+    page.get_by_label("Participant username",exact=True).fill(author)
+    page.get_by_role("button",name="Writer",exact=True).click()
+    page.get_by_role("button",name="Send invitation",exact=True).click()
+    page.get_by_text("Invitation sent. The participant must accept.",exact=True).wait_for()
+    invitation=call("/community/writer/groups/invitations",token)[0]
+    group_id=invitation["groupId"]
+    assert call("/community/writer/groups/"+group_id+"/invitations/accept",token,"POST")["status"]=="joined"
+    page.get_by_role("button",name="Back to chat",exact=True).click()
+    page.get_by_role("button",name="Refresh messages",exact=True).click()
+    page.get_by_label("Write a message",exact=True).fill("Welcome to the community!")
+    page.get_by_role("button",name="Send message",exact=True).click()
+    page.get_by_text("Welcome to the community!",exact=True).wait_for()
+    assert call("/chat/writer/groups/"+group_id+"/messages",token)[0]["body"]=="Welcome to the community!"
+    page.get_by_role("button",name="Group information",exact=True).click()
+    page.get_by_role("button",name="Make admin",exact=True).click()
+    page.get_by_role("button",name="Remove admin",exact=True).wait_for()
+    page.get_by_role("button",name="Remove participant",exact=True).click()
+    page.get_by_role("button",name="Confirm remove participant",exact=True).click()
+    page.get_by_text("@"+author+" · writer · admin",exact=True).wait_for(state="hidden")
+    page.get_by_role("button",name="Back to chat",exact=True).click()
+    page.get_by_role("button",name="Back to inbox",exact=True).click()
+    page.get_by_role("button",name="New message",exact=True).click()
+    page.get_by_role("button",name="Writer",exact=True).click()
+    page.get_by_label("Recipient username",exact=True).fill(author)
+    page.get_by_role("button",name="Send request",exact=True).click()
+    page.get_by_text("Waiting for the recipient to accept.",exact=True).wait_for()
+    direct=call("/chat/writer/direct",token)[0]["id"]
+    call("/chat/writer/direct/"+direct+"/decision",token,"POST",{"accept":True})
+    page.get_by_role("button",name="Refresh request",exact=True).click()
+    page.get_by_label("Write a message",exact=True).fill("Hello from reader mode.")
+    page.get_by_role("button",name="Send message",exact=True).click()
+    page.get_by_text("Hello from reader mode.",exact=True).wait_for()
+    assert call("/chat/writer/direct/"+direct+"/messages",token)[0]["body"]=="Hello from reader mode."
     assert not errors, errors
     browser.close()
 
