@@ -33,6 +33,13 @@ with sync_playwright() as p:
 
     try:
         t = page(1280)
+        t.get_by_role("heading", name="Somewhere, a story is waiting for you.").wait_for()
+        t.get_by_role("button", name="Sign up", exact=True).first.click()
+        t.get_by_role("button", name="Create account", exact=True).wait_for()
+        t.get_by_label("Close dialog", exact=True).click()
+        t.get_by_role("button", name="Log in", exact=True).click()
+        t.get_by_role("button", name="Sign in", exact=True).wait_for()
+        t.get_by_label("Close dialog", exact=True).click()
         click("Write")
         auth(name)
         click("New story")
@@ -65,6 +72,9 @@ with sync_playwright() as p:
         t.get_by_text("Published · v", exact=False).wait_for()
         print("published")
         t = page(390)
+        t.get_by_role("heading", name="Somewhere, a story is waiting for you.").wait_for()
+        assert t.locator(".taleo-landing").first.evaluate("(el) => el.scrollWidth <= el.clientWidth + 1")
+        click("Start reading free")
         click("Preview story")
         click("Read now")
         click("Next")
