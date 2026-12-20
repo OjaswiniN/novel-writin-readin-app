@@ -23,7 +23,7 @@ class DiscoveryController {
     record BookResult(UUID id,String title,String description,String language,String authorHandle,String authorName,
         OffsetDateTime publishedAt,int score,List<String> tags) {}
     record Recommendation(UUID id,String title,String description,String language,String authorHandle,String authorName,
-        OffsetDateTime publishedAt,int score,List<String> tags,List<String> matchedTags,boolean languageMatch,boolean followedAuthor,List<String> similarTags) {}
+        OffsetDateTime publishedAt,int score,List<String> tags,List<String> matchedTags,boolean languageMatch,boolean followedAuthor,List<String> similarTags,List<String> feedbackTags,boolean moreLikeThis,int rankScore) {}
     record AuthorResult(String handle,String displayName,String bio) {}
     record Tags(@NotNull @Size(max=10) List<@NotBlank @Size(max=40) String> tags) {}
     record Preferences(@NotNull @Size(max=10) List<@NotBlank @Size(max=35) @Pattern(regexp="[a-zA-Z]{2,8}(-[a-zA-Z0-9]{1,8})*") String> languages,
@@ -218,32 +218,50 @@ class DiscoveryController {
             ), affinity as (
                 select t.tag,count(*) as frequency from recent r join book_tags t on t.book_id=r.book_id
                 group by t.tag order by count(*) desc,t.tag limit 20
+            ), expressed as (
+                select f.book_id
+                from prefs p join reader_recommendation_feedback f on f.account_id=p.reader_id
+                join books b on b.id=f.book_id join accounts a on a.id=b.author_id
+                where f.choice='more_like_this' and b.status='published' and b.moderation_state='clear' and a.status='active'
+                and not exists(select 1 from account_blocks ab where
+                    (ab.blocker=p.reader_id and ab.blocked=b.author_id) or (ab.blocked=p.reader_id and ab.blocker=b.author_id))
+                and not exists(select 1 from reader_recommendation_feedback h where h.account_id=p.reader_id and h.author_id=b.author_id)
+                order by f.updated_at desc,f.id desc limit 30
+            ), explicit_affinity as (
+                select t.tag,count(*) from expressed e join book_tags t on t.book_id=e.book_id
+                group by t.tag order by count(*) desc,t.tag limit 20
             ), signals as (
                 select b.id,b.title,b.description,b.language,wp.handle,wp.display_name,b.published_at,
                 array(select t.tag from book_tags t where t.book_id=b.id order by t.tag) as tags,
                 array(select t.tag from book_tags t where t.book_id=b.id and t.tag=any(p.tags) order by t.tag) as matched_tags,
                 array(select t.tag from book_tags t join affinity af on af.tag=t.tag where t.book_id=b.id and not(t.tag=any(p.tags)) order by t.tag) as similar_tags,
+                array(select t.tag from book_tags t join explicit_affinity af on af.tag=t.tag where t.book_id=b.id and not(t.tag=any(p.tags)) order by t.tag) as feedback_tags,
+                exists(select 1 from reader_recommendation_feedback f where f.account_id=p.reader_id and f.book_id=b.id and f.choice='more_like_this') as more_like_this,
                 lower(b.language)=any(p.languages) as language_match,
                 (p.use_following and exists(select 1 from profile_follows f where f.follower_account=?
                     and f.follower_role='reader' and f.target_account=b.author_id and f.target_role='writer')) as followed_author
                 from books b join role_profiles wp on wp.account_id=b.author_id and wp.role='writer' join accounts a on a.id=b.author_id cross join prefs p
                 where b.status='published' and b.moderation_state='clear' and a.status='active' and b.author_id<>?
+                and not exists(select 1 from reader_recommendation_feedback f where f.account_id=p.reader_id
+                    and ((f.book_id=b.id and f.choice='not_interested') or (f.author_id=b.author_id and f.choice='hide_author')))
                 and (not p.language_only or lower(b.language)=any(p.languages))
                 and (not p.hide_started or not exists(select 1 from reading_progress r where r.account_id=? and r.book_id=b.id and r.position>0))
                 and not exists(select 1 from account_blocks ab where (ab.blocker=? and ab.blocked=b.author_id) or (ab.blocked=? and ab.blocker=b.author_id))
+            ), weighted as (
+                select *, (3*cardinality(matched_tags)+case when language_match then 2 else 0 end
+                    +case when followed_author then 4 else 0 end + least(6,cardinality(similar_tags))
+                    + least(8,2*cardinality(feedback_tags)))::int as score from signals
             ), candidate as (
-                select *, ((3*cardinality(matched_tags)+case when language_match then 2 else 0 end
-                    +case when followed_author then 4 else 0 end + least(6,cardinality(similar_tags))) * 100000
-                    + floor(extract(epoch from published_at)/86400))::int as score from signals
+                select *, (score*100000+floor(extract(epoch from published_at)/86400))::int as rank_score from weighted
             ) select * from candidate where true
             """;
         var args=new java.util.ArrayList<Object>(List.of(account,account,account,account,account,account));
-        if(afterScore!=null){sql+=" and (score,id)<(?,?)";args.add(afterScore);args.add(afterId);}
+        if(afterScore!=null){sql+=" and (rank_score,id)<(?,?)";args.add(afterScore);args.add(afterId);}
         args.add(limit);
-        return jdbc.query(sql+" order by score desc,id desc limit ?",(rs,n)->new Recommendation(
+        return jdbc.query(sql+" order by rank_score desc,id desc limit ?",(rs,n)->new Recommendation(
             rs.getObject("id",UUID.class),rs.getString("title"),rs.getString("description"),rs.getString("language"),
             rs.getString("handle"),rs.getString("display_name"),rs.getObject("published_at",OffsetDateTime.class),rs.getInt("score"),
-            strings(rs.getArray("tags")),strings(rs.getArray("matched_tags")),rs.getBoolean("language_match"),rs.getBoolean("followed_author"),strings(rs.getArray("similar_tags"))),args.toArray());
+            strings(rs.getArray("tags")),strings(rs.getArray("matched_tags")),rs.getBoolean("language_match"),rs.getBoolean("followed_author"),strings(rs.getArray("similar_tags")),strings(rs.getArray("feedback_tags")),rs.getBoolean("more_like_this"),rs.getInt("rank_score")),args.toArray());
     }
 
     @GetMapping("/reader/activity/settings")

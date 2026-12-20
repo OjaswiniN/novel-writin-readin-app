@@ -260,6 +260,15 @@ with sync_playwright() as p:
     page.get_by_text("Discovery preferences saved.",exact=True).wait_for()
     page.get_by_role("button",name="Close dialog",exact=True).click()
     page.get_by_text("Preferred language · #mystery",exact=True).wait_for()
+    page.get_by_role("button",name="Recommendation options for Java cloud story",exact=True).click()
+    page.get_by_role("button",name="Not interested",exact=True).click()
+    page.get_by_text("Story hidden from For you. Manage feedback in Refine recommendations.",exact=True).wait_for()
+    page.get_by_role("button",name="Refine recommendations",exact=True).click()
+    page.get_by_role("button",name="Manage recommendation feedback",exact=True).click()
+    page.get_by_role("button",name="Remove feedback",exact=True).click()
+    page.get_by_text("No saved feedback.",exact=True).wait_for()
+    page.get_by_role("button",name="Close dialog",exact=True).click()
+    page.get_by_text("Preferred language · #mystery",exact=True).wait_for()
     page.get_by_text("Home",exact=True).click()
     page.get_by_role("button",name="Open reading activity",exact=True).click()
     page.get_by_text("Only you can see this",exact=True).wait_for()
@@ -480,7 +489,43 @@ assert call("/reader/progress/"+book,reader_token)["position"]>0
 ordered=call("/reader/recommendations?limit=100",reader_token)
 first=call("/reader/recommendations?limit=1",reader_token)[0]
 assert first==ordered[0]
-assert call("/reader/recommendations?limit=1&afterScore="+str(first["score"])+"&afterId="+first["id"],reader_token)==ordered[1:2]
+assert call("/reader/recommendations?limit=1&afterScore="+str(first["rankScore"])+"&afterId="+first["id"],reader_token)==ordered[1:2]
+
+# Feedback is personal and separate from public discovery, voting and history.
+feedback="/reader/recommendation-feedback"
+assert call(feedback,reader_token)==[]
+expect_http(401,feedback)
+liked=call(feedback+"/books/"+book,reader_token,"PUT",{"choice":"more_like_this"})
+assert recs()[related]["feedbackTags"]==["found-family"]
+assert recs()[book]["moreLikeThis"] is True
+assert recs(isolated)[related]["feedbackTags"]==[]
+assert call(feedback+"/books/"+book,reader_token,"PUT",{"choice":"more_like_this"})["id"]==liked["id"]
+dismissed=call(feedback+"/books/"+related,reader_token,"PUT",{"choice":"not_interested"})
+assert related not in recs()
+assert related in recs(isolated)
+assert any(x["id"]==related for x in call("/reader/discovery/books?tag=lyrical",reader_token))
+call(feedback+"/"+dismissed["id"],isolated,"DELETE")
+assert related not in recs()
+call(feedback+"/"+dismissed["id"],reader_token,"DELETE")
+assert related in recs()
+hidden=call(feedback+"/books/"+related,reader_token,"PUT",{"choice":"hide_author"})
+assert related not in recs() and unrelated not in recs()
+assert related in recs(isolated) and unrelated in recs(isolated)
+assert any(x["id"]==related for x in call("/reader/discovery/books?tag=lyrical",reader_token))
+entries=call(feedback,reader_token)
+assert {f["choice"] for f in entries}=={"more_like_this","hide_author"}
+assert all("accountId" not in f and "authorId" not in f for f in entries)
+assert call(feedback+"?limit=1",reader_token)==entries[:1]
+from urllib.parse import urlencode
+feedback_cursor=urlencode({"before":entries[0]["updatedAt"],"beforeId":entries[0]["id"],"limit":1})
+assert call(feedback+"?"+feedback_cursor,reader_token)==entries[1:2]
+call(feedback+"/"+hidden["id"],reader_token,"DELETE")
+assert related in recs() and unrelated in recs()
+expect_http(400,feedback+"/books/"+related,reader_token,"PUT",{"choice":"invalid"})
+expect_http(404,feedback+"/books/"+related,rec_token,"PUT",{"choice":"hide_author"})
+call(feedback,reader_token,"DELETE")
+assert call(feedback,reader_token)==[] and recs()[related]["feedbackTags"]==[]
+assert call("/reader/progress/"+book,reader_token)["position"]>0
 
 # Release feed: a follow is role-specific, notifications respect preferences,
 # and no draft, blocked author or unpublished story appears.

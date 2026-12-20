@@ -16,7 +16,8 @@ import {ReaderSearchField} from './ReaderSearchField';
 import {StoryDetails,StoryRow} from './ReaderStoryPreview';
 
 type Sort='newest'|'relevance'|'trending'|'top'|'personalized';
-type Hit=PublishedBook&{score:number;matchedTags?:string[];languageMatch?:boolean;followedAuthor?:boolean;similarTags?:string[]};
+type Hit=PublishedBook&{score:number;matchedTags?:string[];languageMatch?:boolean;followedAuthor?:boolean;similarTags?:string[];feedbackTags?:string[];moreLikeThis?:boolean;rankScore?:number};
+type FeedbackChoice='more_like_this'|'not_interested'|'hide_author';
 type Facet={name:string;stories:number};
 type Facets={tags:Facet[];languages:Facet[]};
 type Author={handle:string;displayName:string;bio:string};
@@ -33,6 +34,22 @@ export function LiveExploreScreen(){
   const [facets,setFacets]=useState<Facets>({tags:[],languages:[]});const [facetError,setFacetError]=useState('');
   const [hits,setHits]=useState<Hit[]>([]);const [authors,setAuthors]=useState<Author[]>([]);const [busy,setBusy]=useState(false);const [error,setError]=useState('');const [more,setMore]=useState(false);const [reload,setReload]=useState(0);const [selected,setSelected]=useState<Book>();
   const epoch=useRef(0);
+  const [feedbackMenu,setFeedbackMenu]=useState<string>();
+  const [feedbackNotice,setFeedbackNotice]=useState('');
+  const [feedbackError,setFeedbackError]=useState('');
+  const [feedbackBusy,setFeedbackBusy]=useState(false);
+  const feedbackLock=useRef(false);
+  const feedbackIdentity=useRef(token);feedbackIdentity.current=token;
+  useEffect(()=>{setFeedbackMenu(undefined);setFeedbackNotice('');setFeedbackError('')},[token]);
+  async function submitFeedback(hit:Hit,choice:FeedbackChoice){
+    if(!token||feedbackLock.current)return;
+    feedbackLock.current=true;setFeedbackBusy(true);setFeedbackError('');setFeedbackNotice('');
+    try{await javaRequest('/reader/recommendation-feedback/books/'+hit.id,token,'PUT',{choice});
+      if(feedbackIdentity.current!==token)return;
+      setFeedbackMenu(undefined);setFeedbackNotice(choice==='more_like_this'?'Preference saved. Similar stories will be prioritized.':choice==='not_interested'?'Story hidden from For you.':'Author hidden from For you.');setReload(v=>v+1);
+    }catch(e){if(feedbackIdentity.current===token)setFeedbackError(e instanceof Error?e.message:'Could not save feedback.')}
+    finally{feedbackLock.current=false;setFeedbackBusy(false)}
+  }
   const rank=sort==='top'||sort==='trending';
   const filtered=!!(query.trim()||tag||language||author);
   const actualSort=sort==='personalized'&&filtered?'relevance':sort;
@@ -48,7 +65,7 @@ export function LiveExploreScreen(){
         if(generation===epoch.current){setAuthors(old=>next?[...old,...rows.filter(r=>!old.some(v=>v.handle===r.handle))]:rows);setMore(rows.length===pageSize)}
       }else{
         if(actualSort!=='personalized'){q.set('sort',actualSort);q.set('q',query.trim().slice(0,150));if(tag)q.set('tag',tag);if(language)q.set('language',language);if(author)q.set('author',author.handle)}
-        const last=hits[hits.length-1];if(next&&last){q.set('afterScore',String(last.score));q.set('afterId',last.id)}
+        const last=hits[hits.length-1];if(next&&last){q.set('afterScore',String(actualSort==='personalized'?(last.rankScore??last.score):last.score));q.set('afterId',last.id)}
         const rows=await javaRequest<Hit[]>((actualSort==='personalized'?'/reader/recommendations?':'/reader/discovery/books?')+q.toString(),token);
         if(generation===epoch.current){setHits(old=>next?[...old,...rows.filter(r=>!old.some(v=>v.id===r.id))]:rows);setMore(rows.length===pageSize)}
       }
@@ -82,12 +99,18 @@ export function LiveExploreScreen(){
         </View>
         <View style={styles.chips}>{sorts.filter(([s])=>s!=='relevance'||query.trim()).map(([s,title])=><View key={s}>{chip(title,()=>{if(s==='personalized'){setQuery('');setTag('');setLanguage('');setAuthor(undefined)}setSort(s)},actualSort===s)}</View>)}</View>
         <View style={styles.header}><Text accessibilityRole="header" style={styles.heading}>{sort==='trending'?'Trending stories':sort==='top'?'Top ranked stories':actualSort==='personalized'?'Recommended for you':query.trim()?'Search results':'Discover stories'}</Text>{chip('Refresh',()=>setReload(v=>v+1))}</View>
-        {actualSort==='personalized'&&<View style={styles.panel}><Text style={styles.muted}>Recommendations use preferred languages, genres, author-tagged writing styles and optional follows or reading history.</Text>{chip('Refine recommendations',()=>setEditingPrefs(true))}</View>}
+        {actualSort==='personalized'&&<View style={styles.panel}><Text style={styles.muted}>Recommendations use preferred languages, genres, author-tagged writing styles and optional follows, reading history and personal feedback.</Text>{chip('Refine recommendations',()=>setEditingPrefs(true))}</View>}
+        {actualSort==='personalized'&&!!feedbackNotice&&<Text accessibilityLiveRegion="polite" style={styles.muted}>{feedbackNotice} Manage feedback in Refine recommendations.</Text>}
+        {actualSort==='personalized'&&!!feedbackError&&<Text accessibilityRole="alert" style={styles.muted}>{feedbackError}</Text>}
         {rank&&<Text style={styles.muted}>{sort==='trending'?'Unique active voters in the last 7 days':'Unique active voters of all time'} · One vote-based score per reader per story. Rankings respect your filters.</Text>}
         {hits.map((hit,i)=><View key={hit.id} style={styles.result}>
           {rank&&<View style={styles.rank}><Ionicons name={i===0?'trophy-outline':'stats-chart-outline'} size={18} color={styles.rankText.color}/><Text style={styles.rankText}>#{i+1}</Text></View>}
           <View style={styles.story}><StoryRow book={mapBook(hit)} onOpen={()=>open(hit)}/>
-          {actualSort==='personalized'&&<Text style={styles.muted}>{[hit.followedAuthor?'Author you follow':'',hit.languageMatch?'Preferred language':'',...(hit.matchedTags??[]).map(t=>'#'+t),...(hit.similarTags?.length?['Similar to your recent reading: '+hit.similarTags.map(t=>'#'+t).join(', ')]:[])].filter(Boolean).join(' · ')||'Explore something new'}</Text>}<View style={styles.chips}>{rank&&<Text style={styles.muted}>{hit.score} {hit.score===1?'voter':'voters'}</Text>}{(hit.tags??[]).slice(0,4).map(t=><Pressable key={t} accessibilityRole="button" accessibilityLabel={'Filter by tag '+t} onPress={()=>setTag(t)}><Text style={styles.smallTag}>#{t}</Text></Pressable>)}</View></View>
+          {actualSort==='personalized'&&<Text style={styles.muted}>{[hit.followedAuthor?'Author you follow':'',hit.languageMatch?'Preferred language':'',...(hit.matchedTags??[]).map(t=>'#'+t),...(hit.similarTags?.length?['Similar to your recent reading: '+hit.similarTags.map(t=>'#'+t).join(', ')]:[]),...(hit.feedbackTags?.length?['Matches your feedback: '+hit.feedbackTags.map(t=>'#'+t).join(', ')]:[])].filter(Boolean).join(' · ')||'Explore something new'}</Text>}<View style={styles.chips}>{rank&&<Text style={styles.muted}>{hit.score} {hit.score===1?'voter':'voters'}</Text>}{(hit.tags??[]).slice(0,4).map(t=><Pressable key={t} accessibilityRole="button" accessibilityLabel={'Filter by tag '+t} onPress={()=>setTag(t)}><Text style={styles.smallTag}>#{t}</Text></Pressable>)}</View>
+          {actualSort==='personalized'&&<View style={{gap:6,alignSelf:'stretch'}}><Pressable accessibilityRole="button" accessibilityLabel={'Recommendation options for '+hit.title} accessibilityState={{expanded:feedbackMenu===hit.id}} disabled={feedbackBusy} onPress={()=>setFeedbackMenu(v=>v===hit.id?undefined:hit.id)} style={[styles.chip,{alignSelf:'flex-start'}]}><Ionicons name="ellipsis-horizontal" size={20} color={styles.chipText.color}/></Pressable>
+            {feedbackMenu===hit.id&&<View style={styles.chips}>{([['more_like_this',hit.moreLikeThis?'More like this · Saved':'More like this'],['not_interested','Not interested'],['hide_author','Hide author']] as [FeedbackChoice,string][]).map(([choice,label])=><Pressable key={choice} accessibilityRole="button" disabled={feedbackBusy} onPress={()=>void submitFeedback(hit,choice)} style={styles.chip}><Text style={styles.chipText}>{label}</Text></Pressable>)}</View>}
+          </View>}
+          </View>
         </View>)}
         {!busy&&!error&&!hits.length&&<Text style={styles.muted}>{rank?'No ranked stories yet for these filters.':'No matching stories.'}</Text>}
       </>:<>

@@ -4,6 +4,7 @@ import {useApp} from '../../app/AppProvider';
 import {javaRequest} from '../../data/javaCloud';
 import {Button,Field,row} from '../../shared/design/Controls';
 import {styleMoodTags as stylesAndMoods} from '../../shared/discoveryTags';
+import {RecommendationFeedbackPanel} from './RecommendationFeedbackPanel';
 import {useAppTheme} from '../../shared/design/AppTheme';
 
 type Preferences={languages:string[];tags:string[];useFollowing:boolean;hideStarted:boolean;languageOnly:boolean;timezone:string;useReadingHistory:boolean};
@@ -16,6 +17,7 @@ const describeError=(e:unknown)=>e instanceof Error?e.message:String(e);
 export function DiscoveryPreferencesPanel({onSaved}:{onSaved?:()=>void}){
   const {cloud}=useApp();const token=cloud.session?.token;
   const {colors:c}=useAppTheme();
+  const [showFeedback,setShowFeedback]=useState(false);
   const [prefs,setPrefs]=useState<Preferences>();const [facets,setFacets]=useState<Facets>({tags:[],languages:[]});const [busy,setBusy]=useState(false);const [error,setError]=useState('');const [notice,setNotice]=useState('');const [reload,setReload]=useState(0);const [tagText,setTagText]=useState('');const [languageText,setLanguageText]=useState('');const [allTags,setAllTags]=useState(false);const [dirty,setDirty]=useState(false);const requestId=useRef(0);const lock=useRef(false);
   useEffect(()=>{
     const id=++requestId.current;setPrefs(undefined);setFacets({tags:[],languages:[]});setError('');setNotice('');setDirty(false);setTagText('');setLanguageText('');setBusy(!!token);
@@ -78,6 +80,8 @@ export function DiscoveryPreferencesPanel({onSaved}:{onSaved?:()=>void}){
     {!!error&&<Text accessibilityRole="alert" style={{color:c.ink}}>{error}</Text>}
     {!!notice&&<Text accessibilityLiveRegion="polite" style={{color:c.accent}}>{notice}</Text>}
     <Button label={busy?'Saving…':'Save discovery preferences'} disabled={busy||!dirty} onPress={()=>void save()}/>
+    <Button secondary label={showFeedback?'Hide recommendation feedback':'Manage recommendation feedback'} onPress={()=>setShowFeedback(v=>!v)}/>
+    {showFeedback&&<RecommendationFeedbackPanel key={token} token={token} onChanged={onSaved}/>}
     <Button secondary label="Reset recommendation choices" disabled={busy} onPress={()=>update({languages:[],tags:[],useFollowing:false,hideStarted:false,languageOnly:false,useReadingHistory:false})}/>
   </View>
 }
