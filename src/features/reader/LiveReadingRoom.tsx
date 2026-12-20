@@ -51,7 +51,7 @@ export function LiveReadingRoom({book,close,initialAnchor,downloaded=false}:{boo
         const [rows,p]=await Promise.all([javaRequest<ChapterSummary[]>('/reader/books/'+book.id+'/chapters',auth),fetchProgress(book.id,auth)]);
         if(!active)return;
         progress.current=p;version.current=p?.version??0;localPosition.current=s.pending[book.id]??p;
-        if(s.pending[book.id])version.current=s.pending[book.id].expectedVersion;
+        const queued=s.pending[book.id];if(queued)version.current=queued.expectedVersion;
         setItems(rows);
         if(!rows.length){setError('No published chapters.');return;}
         setIndex(Math.max(0,rows.findIndex(x=>x.id===(anchor.current?.chapterId??localPosition.current?.chapterId))));
