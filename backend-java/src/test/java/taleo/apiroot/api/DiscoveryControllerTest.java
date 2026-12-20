@@ -87,6 +87,19 @@ class DiscoveryControllerTest {
             .andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(book)).andExpect(jsonPath("$[0].score").value(1));
         mvc.perform(get(base+"/discovery/books").param("sort","top").param("author",author.handle()).param("afterScore","1").param("afterId",book).header("Authorization",reader.auth()))
             .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(put(base+"/activity/settings").header("Authorization",reader.auth()).contentType("application/json")
+            .content("{\"weeklyGoalDays\":8,\"timezone\":\"Asia/Kolkata\"}")).andExpect(status().isBadRequest());
+        mvc.perform(put(base+"/activity/settings").header("Authorization",reader.auth()).contentType("application/json")
+            .content("{\"weeklyGoalDays\":3,\"timezone\":\"Asia/Kolkata\"}")).andExpect(status().isOk()).andExpect(jsonPath("$.weeklyGoalDays").value(3));
+        mvc.perform(get(base+"/discovery/preferences").header("Authorization",reader.auth()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.tags[0]").value("mystery"));
+        mvc.perform(get(base+"/activity").header("Authorization",reader.auth())).andExpect(status().isOk())
+            .andExpect(jsonPath("$.settings.weeklyGoalDays").value(3)).andExpect(jsonPath("$.activeDaysThisWeek").value(1))
+            .andExpect(jsonPath("$.booksWithProgress").value(1)).andExpect(jsonPath("$.streak.totalDays").value(1));
+        mvc.perform(get(base+"/activity").header("Authorization",author.auth())).andExpect(status().isOk())
+            .andExpect(jsonPath("$.booksWithProgress").value(0)).andExpect(jsonPath("$.settings.weeklyGoalDays").value(0))
+            .andExpect(jsonPath("$.streak.totalDays").value(0));
+        mvc.perform(get(base+"/activity")).andExpect(status().isUnauthorized());
         mvc.perform(get(base+"/streak").header("Authorization",reader.auth())).andExpect(status().isOk()).andExpect(jsonPath("$.currentDays").value(1));
         mvc.perform(get(base+"/streak").header("Authorization",author.auth())).andExpect(jsonPath("$.totalDays").value(0));
         String today=LocalDate.now(ZoneOffset.UTC).toString();

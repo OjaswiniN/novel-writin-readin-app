@@ -93,11 +93,11 @@ with sync_playwright() as p:
     page.get_by_role("button",name="Browse stories tagged mystery",exact=True).click()
     page.get_by_role("button",name="Trending",exact=True).click()
     page.get_by_text("1 voter",exact=True).wait_for()
-    page.get_by_text("Java cloud story",exact=True).wait_for()
+    page.get_by_role("button",name="Java cloud story, by Cloud author, found-family",exact=True).first.wait_for()
     page.get_by_role("button",name="Authors",exact=True).click()
     page.get_by_label("Search authors by name or username",exact=True).fill("@"+author)
     page.get_by_role("button",name="Browse stories by @"+author,exact=True).click()
-    page.get_by_text("Java cloud story",exact=True).wait_for()
+    page.get_by_role("button",name="Java cloud story, by Cloud author, found-family",exact=True).first.wait_for()
     page.get_by_role("button",name="For you",exact=True).click()
     page.get_by_role("button",name="Refine recommendations",exact=True).click()
     page.get_by_role("checkbox",name="English",exact=True).click()
@@ -107,6 +107,12 @@ with sync_playwright() as p:
     page.get_by_role("button",name="Close dialog",exact=True).click()
     page.get_by_text("Preferred language · #mystery",exact=True).wait_for()
     page.get_by_text("Home",exact=True).click()
+    page.get_by_role("button",name="Open reading activity",exact=True).click()
+    page.get_by_text("Only you can see this",exact=True).wait_for()
+    page.get_by_role("button",name="3 days",exact=True).click()
+    page.get_by_role("button",name="Save reading goal",exact=True).click()
+    page.get_by_text("Reading goal and timezone saved.",exact=True).wait_for()
+    page.get_by_role("button",name="Close dialog",exact=True).click()
     page.get_by_role("button",name="Direct messages",exact=True).click()
     page.get_by_role("button",name="New group",exact=True).click()
     page.get_by_label("Group name",exact=True).fill("Java readers club")
@@ -185,6 +191,9 @@ with sync_playwright() as p:
     browser.close()
 
 reader_token=call("/auth/login",method="POST",body={"loginName":reader,"password":password})["token"]
+activity=call("/reader/activity",reader_token)
+assert activity["settings"]["weeklyGoalDays"]==3 and activity["streak"]["totalDays"]>=1 and activity["booksWithProgress"]>=1, activity
+assert call("/reader/discovery/preferences",reader_token)["tags"]==["mystery"]
 assert any(b["bookId"]==book for b in call("/reader/library",reader_token))
 progress=call("/reader/progress/"+book,reader_token)
 assert progress["chapterId"]==chapter and progress["position"]>0, progress

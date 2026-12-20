@@ -90,6 +90,7 @@ export function ProfileSettingsPage({
 
               <SettingsGroup title="Privacy">
                 {javaMode&&<SettingRow label={pageTitles.reports} icon="flag-outline" onPress={()=>onOpenPage('reports')}/>}
+                {javaMode&&activeMode==='READER'&&<SettingRow label={pageTitles.activity} icon="calendar-outline" onPress={()=>onOpenPage('activity')}/>}
                 {activeMode==='READER'&&<SettingRow label="Public library" icon="library-outline" onPress={onManageLibrary} />}
                 {javaMode?<SettingRow label="Social permissions & blocked accounts" icon="shield-outline" onPress={()=>onOpenPage('social')}/>:<SettingRow label="Muted and blocked readers" icon="shield-outline" onPress={onManageRestrictions} />}
               </SettingsGroup>

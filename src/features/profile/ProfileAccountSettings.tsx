@@ -5,6 +5,7 @@ import { useApp } from '../../app/AppProvider';
 import {javaMode} from '../../data/javaCloud';
 import {LiveNotificationPreferences,LiveSocialPermissions} from './LiveAccountPanels';
 import {ReportsSafetyCentre,ModerationConsole} from './ReportSafety';
+import {ReadingActivityPanel} from '../reader/ReadingActivityPanel';
 import {DiscoveryPreferencesPanel} from '../reader/DiscoveryPreferencesPanel';
 import {LiveAccountManagement} from './LiveAccountManagement';
 import type { ReaderSettings } from '../../data/readerSettings';
@@ -21,6 +22,7 @@ export const accountPageTitles = {
   notifications: 'Notifications',
   social: 'Social permissions',
   content: 'Language & content preferences',
+  activity: 'Reading activity',
   theme: 'Theme',
   terms: 'Terms and Conditions',
   help: 'Help',
@@ -91,6 +93,7 @@ export function ProfileAccountSettings({ view }: { view: AccountSettingsView }) 
       )}
 
       {view==='content'&&javaMode&&<DiscoveryPreferencesPanel/>}
+      {view==='activity'&&javaMode&&<ReadingActivityPanel/>}
       {view === 'content' && !javaMode && (
         <>
           <SettingsCard>

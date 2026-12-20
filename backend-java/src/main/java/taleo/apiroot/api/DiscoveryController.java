@@ -30,6 +30,9 @@ class DiscoveryController {
         @NotNull @Size(max=20) List<@NotBlank @Size(max=40) String> tags,@NotNull Boolean useFollowing,
         @NotNull Boolean hideStarted,@NotNull Boolean languageOnly,@NotBlank @Size(max=80) String timezone) {}
     record Streak(int currentDays,int longestDays,long totalDays,String timezone) {}
+    record ActivitySettings(@NotNull @Min(0) @Max(7) Integer weeklyGoalDays,@NotBlank @Size(max=80) String timezone) {}
+    record ActivitySummary(LocalDate today,LocalDate weekStart,int activeDaysThisWeek,ActivitySettings settings,Streak streak,
+        long booksWithProgress,long savedBooks,long highlights,long bookmarks) {}
     record BookAnalytics(UUID bookId,LocalDate from,LocalDate to,Long uniqueReaders,Long readerDays,long votes,long comments,
         boolean lowSampleSuppressed) {}
 
@@ -170,9 +173,7 @@ class DiscoveryController {
 
     @PutMapping("/reader/discovery/preferences")
     Preferences setPreferences(@AuthenticationPrincipal UUID account,@Valid @RequestBody Preferences input) {
-        try{ZoneId.of(input.timezone());}catch(java.time.DateTimeException e){throw error(HttpStatus.BAD_REQUEST,"Invalid timezone");}
-        if(!Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from pg_timezone_names where name=?)",Boolean.class,input.timezone())))
-            throw error(HttpStatus.BAD_REQUEST,"Unsupported timezone");
+        validateTimezone(input.timezone());
         var languages=normalized(input.languages());var tags=normalized(input.tags());
         if(input.languageOnly()&&languages.isEmpty())throw error(HttpStatus.BAD_REQUEST,"Select at least one language");
         jdbc.update(con->{
@@ -225,10 +226,44 @@ class DiscoveryController {
             strings(rs.getArray("tags")),strings(rs.getArray("matched_tags")),rs.getBoolean("language_match"),rs.getBoolean("followed_author")),args.toArray());
     }
 
+    @GetMapping("/reader/activity/settings")
+    ActivitySettings activitySettings(@AuthenticationPrincipal UUID account) {
+        var rows=jdbc.query("select weekly_goal_days,timezone from reader_discovery_preferences where account_id=?",
+            (rs,n)->new ActivitySettings(rs.getInt(1),rs.getString(2)),account);
+        return rows.isEmpty()?new ActivitySettings(0,"UTC"):rows.getFirst();
+    }
+    @PutMapping("/reader/activity/settings")
+    ActivitySettings setActivitySettings(@AuthenticationPrincipal UUID account,@Valid @RequestBody ActivitySettings input) {
+        validateTimezone(input.timezone());
+        jdbc.update("""
+            insert into reader_discovery_preferences(account_id,weekly_goal_days,timezone) values (?,?,?)
+            on conflict(account_id) do update set weekly_goal_days=excluded.weekly_goal_days,timezone=excluded.timezone
+            """,account,input.weeklyGoalDays(),input.timezone());
+        return activitySettings(account);
+    }
+
+    @GetMapping("/reader/activity")
+    ActivitySummary activity(@AuthenticationPrincipal UUID account) {
+        ActivitySettings settings=activitySettings(account);
+        LocalDate today=LocalDate.now(ZoneId.of(settings.timezone()));
+        LocalDate weekStart=today.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY));
+        Streak streak=streakFor(account,settings.timezone(),today);
+        return jdbc.queryForObject("""
+            select (select count(*) from reading_days where account_id=? and day between ? and ?),
+            (select count(*) from reading_progress where account_id=?),
+            (select count(*) from reader_library where account_id=?),
+            (select count(*) from reading_annotations where account_id=? and kind='highlight'),
+            (select count(*) from reading_annotations where account_id=? and kind='bookmark')
+            """,(rs,n)->new ActivitySummary(today,weekStart,rs.getInt(1),settings,streak,rs.getLong(2),rs.getLong(3),rs.getLong(4),rs.getLong(5)),
+            account,weekStart,today,account,account,account,account);
+    }
+
     @GetMapping("/reader/streak")
     Streak streak(@AuthenticationPrincipal UUID account) {
         String zone=preferences(account).timezone();
-        LocalDate today=LocalDate.now(ZoneId.of(zone));
+        return streakFor(account,zone,LocalDate.now(ZoneId.of(zone)));
+    }
+    private Streak streakFor(UUID account,String zone,LocalDate today) {
         // Consecutive-day islands are derived in SQL; no unbounded day list is loaded into JVM memory.
         return jdbc.queryForObject("""
             with numbered as (
@@ -266,6 +301,11 @@ class DiscoveryController {
               id,from,to);
     }
 
+    private void validateTimezone(String zone) {
+        try{ZoneId.of(zone);}catch(java.time.DateTimeException e){throw error(HttpStatus.BAD_REQUEST,"Invalid timezone");}
+        if(!Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from pg_timezone_names where name=?)",Boolean.class,zone)))
+            throw error(HttpStatus.BAD_REQUEST,"Unsupported timezone");
+    }
     private void ownedBook(UUID account,UUID book) {
         if(!Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from books where id=? and author_id=?)",Boolean.class,book,account)))
             throw error(HttpStatus.NOT_FOUND,"Book not found");

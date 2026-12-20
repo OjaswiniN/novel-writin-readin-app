@@ -11,6 +11,7 @@ import { displayFont, platformFont, spacing, typography } from '../../shared/des
 import type { Book } from '../../shared/types/domain';
 import { ReaderAvatar } from '../profile/ReaderAvatar';
 import { discoveryBooks, prioritizeStories } from './readerCatalog';
+import {ReadingActivityDialog} from './ReadingActivityPanel';
 import { DirectMessagesDialog } from './DirectMessagesDialog';
 import { StoryDetails, StoryRow } from './ReaderStoryPreview';
 import { createThemedStyles, useAppTheme } from '../../shared/design/AppTheme';
@@ -56,6 +57,7 @@ export function ReaderHomeScreen() {
   const [authorFilter, setAuthorFilter] = useState('');
   const [selectedBookId, setSelectedBookId] = useState<string | null>(null);
   const [messagesOpen, setMessagesOpen] = useState(false);
+  const [activityOpen,setActivityOpen]=useState(false);
 
   const published = useMemo(() => discoveryBooks(books,!javaMode), [books]);
   const shelves = useMemo(() => getDiscoveryShelves(published), [published]);
@@ -116,9 +118,10 @@ export function ReaderHomeScreen() {
         <View style={[styles.content, wide && styles.wideGutters]}>
 
           {!authorFilter && (
-            <FeaturedBanner books={published} blocked={messagesOpen || !!selectedBook} wide={wide} onOpen={setSelectedBookId} />
+            <FeaturedBanner books={published} blocked={messagesOpen || activityOpen || !!selectedBook} wide={wide} onOpen={setSelectedBookId} />
           )}
 
+          {javaMode&&cloud.session&&!authorFilter&&<Pressable accessibilityRole="button" accessibilityLabel="Open reading activity" onPress={()=>setActivityOpen(true)} style={{flexDirection:'row',alignItems:'center',gap:12,borderRadius:16,padding:14,borderWidth:1,borderColor:palette.line,backgroundColor:palette.panel}}><Ionicons name="calendar-outline" size={24} color={palette.green}/><View style={{flex:1}}><Text style={{color:palette.forest,fontWeight:'700',fontSize:15}}>Your reading activity</Text><Text style={{color:palette.muted,fontSize:13}}>Streaks, calendar & goals · Private</Text></View><Ionicons name="chevron-forward" size={18} color={palette.green}/></Pressable>}
           <HomeSection title={authorFilter || (demo ? 'Sample stories' : 'For you')} action={authorFilter ? (
             <Pressable accessibilityRole="button" accessibilityLabel="Clear author filter"
               onPress={() => setAuthorFilter('')} style={styles.sectionAction}>
@@ -196,6 +199,7 @@ export function ReaderHomeScreen() {
       </ScrollView>
 
       {selectedBook && <StoryDetails book={selectedBook} onClose={() => setSelectedBookId(null)} />}
+      {activityOpen&&<ReadingActivityDialog onClose={()=>setActivityOpen(false)}/>}
       {messagesOpen && <DirectMessagesDialog onClose={() => setMessagesOpen(false)} />}
     </SafeAreaView>
   );
