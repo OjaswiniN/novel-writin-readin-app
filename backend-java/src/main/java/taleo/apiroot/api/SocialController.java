@@ -106,14 +106,22 @@ class SocialController {
     List<Comment> comments(@AuthenticationPrincipal UUID account,@PathVariable String role,@PathVariable UUID book,
         @PathVariable UUID chapter,@RequestParam(required=false) UUID parentId,
         @RequestParam(required=false) OffsetDateTime before,@RequestParam(required=false) UUID beforeId,
+        @RequestParam(required=false) @Min(1) Integer expectedRevision,
+        @RequestParam(required=false) @Min(0) Integer startOffset,
+        @RequestParam(required=false) @Min(1) Integer endOffset,
         @RequestParam(defaultValue="30") @Min(1) @Max(100) int limit) {
         profile(account,role);Snapshot s=snapshot(book,chapter);
+        if(expectedRevision!=null&&expectedRevision!=s.revision())throw error(HttpStatus.CONFLICT,"Chapter revision changed");
         if((before==null)!=(beforeId==null)) throw error(HttpStatus.BAD_REQUEST,"Provide both cursor fields");
+        if((startOffset==null)!=(endOffset==null)||(startOffset!=null&&(parentId!=null||endOffset<=startOffset||endOffset>s.length())))
+            throw error(HttpStatus.BAD_REQUEST,"Invalid inline range");
         String sql=commentSql()+" where c.chapter_id=? and c.chapter_revision=? and c.parent_id is not distinct from cast(? as uuid)";
-        return before==null?jdbc.query(sql+" order by c.created_at desc,c.id desc limit ?",SocialController::mapComment,
-            account,role,account,chapter,s.revision(),parentId,limit):
-            jdbc.query(sql+" and (c.created_at,c.id)<(?,?) order by c.created_at desc,c.id desc limit ?",SocialController::mapComment,
-            account,role,account,chapter,s.revision(),parentId,before,beforeId,limit);
+        var args=new java.util.ArrayList<Object>();
+        java.util.Collections.addAll(args,account,role,account,chapter,s.revision(),parentId);
+        if(startOffset!=null){sql+=" and c.start_offset=? and c.end_offset=?";args.add(startOffset);args.add(endOffset);}
+        if(before!=null){sql+=" and (c.created_at,c.id)<(?,?)";args.add(before);args.add(beforeId);}
+        args.add(limit);
+        return jdbc.query(sql+" order by c.created_at desc,c.id desc limit ?",SocialController::mapComment,args.toArray());
     }
 
     @DeleteMapping("/comments/{id}")
