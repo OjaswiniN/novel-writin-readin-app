@@ -86,6 +86,7 @@ function WriterNavigator() {
     <WriterTabs.Screen name="Local drafts" component={WriterBookEditorScreen} options={{ tabBarIcon: tabIcon('documents-outline') }} />
     <WriterTabs.Screen name="Manuscripts" component={WriterWorkspaceScreen} options={{ tabBarIcon: tabIcon('book-outline') }} />
     {javaMode&&<WriterTabs.Screen name="Cloud drafts" component={CloudWriterScreen} options={{ tabBarIcon: tabIcon('cloud-outline') }} />}
+    {javaMode&&<WriterTabs.Screen name="Alerts" component={NotificationScreen} options={{tabBarIcon:tabIcon('notifications-outline')}}/>}
     <WriterTabs.Screen name="Profile" component={ProfileScreen} options={{ tabBarIcon: tabIcon('person-outline') }} />
   </WriterTabs.Navigator>;
 }
