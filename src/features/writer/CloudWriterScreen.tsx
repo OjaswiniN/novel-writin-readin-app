@@ -2,6 +2,7 @@ import {useEffect,useState} from 'react';
 import {Text,View} from 'react-native';
 import {useApp} from '../../app/AppProvider';
 import {fetchProfile,javaRequest,type ServerProfile} from '../../data/javaCloud';
+import {WriterAnalyticsDialog} from './WriterAnalyticsDialog';
 import {CloudAccount} from '../profile/CloudAccount';
 import {Screen} from '../../shared/design/Screen';
 import {Button,Field,row} from '../../shared/design/Controls';
@@ -33,6 +34,7 @@ function CloudWriter({token,name}:{token:string;name:string}){
   const [tags,setTags]=useState('');
   const [busy,setBusy]=useState(false);
   const [message,setMessage]=useState('');
+  const [analyticsOpen,setAnalyticsOpen]=useState(false);
   const bookPath=current?'/writer/books/'+current.id:'';
   async function refresh(){
     const p=await fetchProfile('writer',token);setProfile(p);
@@ -60,6 +62,8 @@ function CloudWriter({token,name}:{token:string;name:string}){
   }
   return <Screen><View style={{gap:14,maxWidth:760,width:'100%',alignSelf:'center'}}>
     <Text style={[typography.heading,{color:colors.ink}]}>Cloud manuscripts</Text>
+    {profile&&<Button secondary label={current?'Story analytics':'Writer analytics'} disabled={busy} onPress={()=>setAnalyticsOpen(true)}/>}
+    {analyticsOpen&&<WriterAnalyticsDialog initialBook={current} onClose={()=>setAnalyticsOpen(false)}/>}
     <Text style={{color:colors.muted}}>Java-connected text drafting and publishing. The full rich-writing studio remains separate.</Text>
     {!!message&&<Text accessibilityLiveRegion="polite" style={{color:colors.ink}}>{message}</Text>}
     {!loaded?<Text style={{color:colors.muted}}>Loading…</Text>:!profile?<><Field label="Writer username" value={handle} onChangeText={setHandle}/><Field label="Writer name" value={displayName} onChangeText={setDisplayName}/>

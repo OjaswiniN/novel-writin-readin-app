@@ -1,3 +1,5 @@
+import {javaMode} from '../../data/javaCloud';
+import {WriterAnalyticsDialog} from './WriterAnalyticsDialog';
 import { ExportWord } from './ExportWord';
 import { Paper } from './Paper';
 import { ImportChapter } from './ImportChapter';
@@ -33,6 +35,7 @@ export function WriterHomeScreen() {
   const { cloud, readerProfile, setActiveMode, books } = useApp();
   const { colors: c } = useAppTheme();
   const [messagesOpen,setMessagesOpen]=useState(false);
+  const [analyticsOpen,setAnalyticsOpen]=useState(false);
   const [items, setItems] = useState<Work[]>([]);
   const [draft, setDraft] = useState<Work>();
   const [error, setError] = useState('');
@@ -62,6 +65,7 @@ export function WriterHomeScreen() {
   const local = books.filter((b) => b.id.startsWith('draft-') && b.deviceOwner === cloud.session?.id);
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: c.background }} edges={['top', 'left', 'right']}>
+      {analyticsOpen&&<WriterAnalyticsDialog onClose={()=>setAnalyticsOpen(false)}/>}
       {messagesOpen&&<DirectMessagesDialog onClose={()=>setMessagesOpen(false)}/>}
       <Screen>
         <View
@@ -85,7 +89,7 @@ export function WriterHomeScreen() {
             <>
               <View style={[row, { justifyContent: 'space-between' }]}>
                 <Text style={[typography.display, { color: c.ink }]}>Your studio</Text>
-                <View style={[row,{flexWrap:'wrap'}]}><Button secondary label="Messages" onPress={()=>setMessagesOpen(true)}/><Button secondary label="Reader" onPress={() => void setActiveMode('READER')} /></View>
+                <View style={[row,{flexWrap:'wrap'}]}>{javaMode&&token&&<Button secondary label="Writer analytics" onPress={()=>setAnalyticsOpen(true)}/>}<Button secondary label="Messages" onPress={()=>setMessagesOpen(true)}/><Button secondary label="Reader" onPress={() => void setActiveMode('READER')} /></View>
               </View>
               <View style={{ backgroundColor: '#211B35', padding: 25, borderRadius: 22, gap: 14 }}>
                 <Text style={[typography.title, { color: '#fff' }]}>What happens next?</Text>

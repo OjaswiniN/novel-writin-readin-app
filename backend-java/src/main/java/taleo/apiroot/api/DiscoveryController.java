@@ -36,6 +36,9 @@ class DiscoveryController {
     record BookAnalytics(UUID bookId,LocalDate from,LocalDate to,Long uniqueReaders,Long readerDays,long votes,long comments,
         boolean lowSampleSuppressed) {}
 
+    record ChapterAnalytics(UUID chapterId,int ordinal,String title,Long uniqueReaders,Long openingChapterCohort,
+        Long cohortReached,Integer cohortReachPercent,long votes,long comments,boolean lowSampleSuppressed) {}
+
     @PutMapping("/writer/books/{id}/tags")
     @Transactional
     Tags setTags(@AuthenticationPrincipal UUID account,@PathVariable UUID id,@Valid @RequestBody Tags input) {
@@ -299,6 +302,51 @@ class DiscoveryController {
             },id,from.atStartOfDay().atOffset(java.time.ZoneOffset.UTC),to.plusDays(1).atStartOfDay().atOffset(java.time.ZoneOffset.UTC),
               id,from.atStartOfDay().atOffset(java.time.ZoneOffset.UTC),to.plusDays(1).atStartOfDay().atOffset(java.time.ZoneOffset.UTC),
               id,from,to);
+    }
+
+    // Only daily, qualifying, aggregated cohort reach is exposed; no names, identities or individual timelines.
+    @GetMapping("/writer/books/{id}/analytics/chapters")
+    List<ChapterAnalytics> chapterAnalytics(@AuthenticationPrincipal UUID account,@PathVariable UUID id,
+        @RequestParam LocalDate from,@RequestParam LocalDate to,
+        @RequestParam(defaultValue="0") @Min(0) int afterOrdinal,@RequestParam(defaultValue="30") @Min(1) @Max(100) int limit) {
+        ownedBook(account,id);range(from,to);
+        var start=from.atStartOfDay().atOffset(java.time.ZoneOffset.UTC);
+        var end=to.plusDays(1).atStartOfDay().atOffset(java.time.ZoneOffset.UTC);
+        return jdbc.query("""
+            with published as (
+                select c.id,c.ordinal,r.title,c.published_revision
+                from chapters c join chapter_revisions r on r.chapter_id=c.id and r.revision=c.published_revision
+                where c.book_id=?
+            ), opening as (
+                select id from published order by ordinal limit 1
+            ), cohort as (
+                select d.account_id,min(d.day) as first_day from chapter_reader_days d
+                where d.book_id=? and d.chapter_id=(select id from opening) and d.day between ? and ?
+                group by d.account_id
+            ), audience as (
+                select d.chapter_id,count(distinct d.account_id) as readers,
+                    count(distinct d.account_id) filter(where co.account_id is not null and d.day>=co.first_day) as reached
+                from chapter_reader_days d left join cohort co on co.account_id=d.account_id
+                where d.book_id=? and d.day between ? and ? group by d.chapter_id
+            ), votes as (
+                select v.chapter_id,count(*) as total from chapter_votes v join published p on p.id=v.chapter_id
+                where v.created_at>=? and v.created_at<? group by v.chapter_id
+            ), comments as (
+                select c.chapter_id,count(*) as total from chapter_comments c join published p on p.id=c.chapter_id
+                where c.deleted_at is null and c.created_at>=? and c.created_at<? group by c.chapter_id
+            )
+            select p.id,p.ordinal,p.title,coalesce(a.readers,0),
+                (select count(*) from cohort),coalesce(a.reached,0),coalesce(v.total,0),coalesce(c.total,0)
+            from published p left join audience a on a.chapter_id=p.id left join votes v on v.chapter_id=p.id
+            left join comments c on c.chapter_id=p.id where p.ordinal>? order by p.ordinal limit ?
+            """,(rs,n)->{
+                long readers=rs.getLong(4),cohort=rs.getLong(5),reached=rs.getLong(6);
+                // Hide small cohorts and small reached groups, including small complementary dropoffs.
+                boolean showReach=cohort>=5&&reached>=5&&(cohort==reached||cohort-reached>=5);
+                return new ChapterAnalytics(rs.getObject(1,UUID.class),rs.getInt(2),rs.getString(3),
+                    readers>=5?readers:null,cohort>=5?cohort:null,showReach?reached:null,
+                    showReach?(int)Math.round(100.0*reached/cohort):null,rs.getLong(7),rs.getLong(8),readers<5||!showReach);
+            },id,id,from,to,id,from,to,start,end,start,end,afterOrdinal,limit);
     }
 
     private void validateTimezone(String zone) {

@@ -110,4 +110,53 @@ class DiscoveryControllerTest {
         mvc.perform(delete(base+"/streak").header("Authorization",reader.auth())).andExpect(status().isNoContent());
         mvc.perform(get(base+"/streak").header("Authorization",reader.auth())).andExpect(jsonPath("$.totalDays").value(0));
     }
+    @Test void chapterReachPrivacyAndHistoryDeletion()throws Exception{
+        User author=user();
+        String book=field(mvc.perform(post("/api/v1/writer/books").header("Authorization",author.auth())
+            .contentType("application/json").content("{\"title\":\"Cohort story\",\"description\":\"\",\"language\":\"en\"}"))
+            .andExpect(status().isCreated()),"id");
+        String studio="/api/v1/writer/books/"+book;
+        var ids=new java.util.ArrayList<String>();
+        for(String title:java.util.List.of("Opening","Second")){
+            String chapter=field(mvc.perform(post(studio+"/chapters").header("Authorization",author.auth()).contentType("application/json")
+                .content(json.writeValueAsString(Map.of("title",title,"body","Hello world")))).andExpect(status().isCreated()),"id");
+            ids.add(chapter);
+            mvc.perform(post(studio+"/chapters/"+chapter+"/publish").header("Authorization",author.auth()).contentType("application/json")
+                .content("{\"expectedRevision\":1}")).andExpect(status().isOk());
+        }
+        mvc.perform(post(studio+"/publish").header("Authorization",author.auth())).andExpect(status().isOk());
+        var readers=new java.util.ArrayList<User>();
+        String path="/api/v1/reader/progress/"+book;
+        for(int i=0;i<5;i++){
+            User reader=user();readers.add(reader);
+            mvc.perform(put(path).header("Authorization",reader.auth()).contentType("application/json")
+                .content(json.writeValueAsString(Map.of("chapterId",ids.get(0),"chapterRevision",1,"position",5,"expectedVersion",0))))
+                .andExpect(status().isOk());
+            if(i<4)mvc.perform(put(path).header("Authorization",reader.auth()).contentType("application/json")
+                .content(json.writeValueAsString(Map.of("chapterId",ids.get(1),"chapterRevision",1,"position",5,"expectedVersion",1))))
+                .andExpect(status().isOk());
+        }
+        mvc.perform(put(path).header("Authorization",author.auth()).contentType("application/json")
+            .content(json.writeValueAsString(Map.of("chapterId",ids.get(1),"chapterRevision",1,"position",5,"expectedVersion",0))))
+            .andExpect(status().isOk());
+        String today=LocalDate.now(ZoneOffset.UTC).toString(),analytics=studio+"/analytics/chapters";
+        mvc.perform(get(analytics).param("from",today).param("to",today).header("Authorization",author.auth()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$[0].uniqueReaders").value(5))
+            .andExpect(jsonPath("$[0].cohortReachPercent").value(100))
+            .andExpect(jsonPath("$[1].uniqueReaders").doesNotExist()).andExpect(jsonPath("$[1].cohortReachPercent").doesNotExist())
+            .andExpect(jsonPath("$[0].accountId").doesNotExist());
+        mvc.perform(get(analytics).param("from",today).param("to",today).header("Authorization",readers.getFirst().auth()))
+            .andExpect(status().isNotFound());
+        User last=readers.getLast();
+        mvc.perform(put(path).header("Authorization",last.auth()).contentType("application/json")
+            .content(json.writeValueAsString(Map.of("chapterId",ids.get(1),"chapterRevision",1,"position",5,"expectedVersion",1))))
+            .andExpect(status().isOk());
+        mvc.perform(get(analytics).param("from",today).param("to",today).param("afterOrdinal","1").header("Authorization",author.auth()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].cohortReached").value(5))
+            .andExpect(jsonPath("$[0].cohortReachPercent").value(100));
+        mvc.perform(delete("/api/v1/reader/history/"+book).header("Authorization",last.auth())).andExpect(status().isNoContent());
+        mvc.perform(get(analytics).param("from",today).param("to",today).header("Authorization",author.auth()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$[0].uniqueReaders").doesNotExist()).andExpect(jsonPath("$[1].cohortReached").doesNotExist());
+    }
+
 }
