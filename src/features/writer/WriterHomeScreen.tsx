@@ -11,6 +11,7 @@ import { useAppTheme } from '../../shared/design/AppTheme';
 import { typography } from '../../shared/design/theme';
 import { useApp } from '../../app/AppProvider';
 import { CloudAccount } from '../profile/CloudAccount';
+import { DirectMessagesDialog } from '../reader/DirectMessagesDialog';
 import { call, type Work } from '../../data/cloud';
 
 function blank(author: string): Work {
@@ -31,6 +32,7 @@ export function WriterHomeScreen() {
   const wide=useWindowDimensions().width>=880;
   const { cloud, readerProfile, setActiveMode, books } = useApp();
   const { colors: c } = useAppTheme();
+  const [messagesOpen,setMessagesOpen]=useState(false);
   const [items, setItems] = useState<Work[]>([]);
   const [draft, setDraft] = useState<Work>();
   const [error, setError] = useState('');
@@ -60,6 +62,7 @@ export function WriterHomeScreen() {
   const local = books.filter((b) => b.id.startsWith('draft-') && b.deviceOwner === cloud.session?.id);
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: c.background }} edges={['top', 'left', 'right']}>
+      {messagesOpen&&<DirectMessagesDialog onClose={()=>setMessagesOpen(false)}/>}
       <Screen>
         <View
           style={{
@@ -82,7 +85,7 @@ export function WriterHomeScreen() {
             <>
               <View style={[row, { justifyContent: 'space-between' }]}>
                 <Text style={[typography.display, { color: c.ink }]}>Your studio</Text>
-                <Button secondary label="Reader" onPress={() => void setActiveMode('READER')} />
+                <View style={[row,{flexWrap:'wrap'}]}><Button secondary label="Messages" onPress={()=>setMessagesOpen(true)}/><Button secondary label="Reader" onPress={() => void setActiveMode('READER')} /></View>
               </View>
               <View style={{ backgroundColor: '#211B35', padding: 25, borderRadius: 22, gap: 14 }}>
                 <Text style={[typography.title, { color: '#fff' }]}>What happens next?</Text>
