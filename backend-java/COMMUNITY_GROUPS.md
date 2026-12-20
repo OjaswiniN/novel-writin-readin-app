@@ -10,6 +10,8 @@ All requests use account bearer authentication. Membership and invitations are b
 | GET | /discover | Public groups |
 | GET / PUT / DELETE | /{groupId} | Details / admin edit / owner delete |
 | GET | /{groupId}/members | Member directory |
+| GET | /{groupId}/membership | Current profile membership, role and mute state |
+| GET | /capabilities | Development creation flag |
 | PUT | /{groupId}/members/{memberId}/role | Owner promotes/demotes admin |
 | DELETE | /{groupId}/members/{memberId} | Admin removal (owner protected) |
 | POST | /{groupId}/leave | Leave |
@@ -34,4 +36,4 @@ Direct invitations need recipient acceptance; if approvalRequired is enabled, ev
 Groups have a temporary 200-member limit per group. Removal is not a ban; a removed member may rejoin through a valid public or invitation flow. Ownership transfer or group deletion is required before an owner leaves.
 
 Group creation is disabled by default until subscription entitlement enforcement exists. Enable only in development/test via TALEO_COMMUNITY_CREATION_ENABLED=true. This flag allows any authenticated profile to create in that environment; it is not premium verification. Free users can accept invitations and join existing groups.
-Group chat, pinned messages, moderation/blocks, notifications, rate limiting, frontend share links and mute enforcement in notification delivery remain future work.
+The Java-integration frontend now exposes group chat, pins, participant invitations/removal, role changes, ownership transfer, admin approval, mute, and shareable web links with a fragment token. Invite links are redeemed only after the recipient explicitly chooses Join group in the signed-in role; the raw token is sent to the API in the request body. Group creation remains disabled by default. DMs and group chat currently use refresh-based text delivery rather than WebSocket updates; native deep links, premium entitlement, email/push delivery, and notification UI integration remain future work.
