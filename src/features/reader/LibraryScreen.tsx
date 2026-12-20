@@ -1,5 +1,6 @@
 import {javaMode} from '../../data/javaCloud';
 import {CloudReadingHistory,CloudReadingCollection,collectionKinds} from './CloudReadingCollections';
+import {CloudReadingLists} from './CloudReadingLists';
 import {LiveOfflineDownloads} from './LiveOfflineDownloads';
 import { LocalPdf } from './LocalPdf';
 import { CloudAccount } from '../profile/CloudAccount';
@@ -274,11 +275,11 @@ export function LibraryScreen() {
               ) : tab === 'Personal books' ? (
                 <View style={styles.noteList}>
                   <Text style={styles.title}>Personal books</Text>
-                  <Text style={styles.count}>Private files stay on this device. PDF import is free.</Text>
+                  <Text style={styles.count}>Private files stay on this device. Personal imports are free.</Text>
                   <LocalPdf />
-                  <Text style={styles.count}>Persistent imports, EPUB, TXT and mobile file import are not available yet.</Text>
+                  <Text style={styles.count}>Browser storage may be cleared by the device. EPUB is text-only; PDF uses the browser viewer. Mobile import is not connected yet.</Text>
                 </View>
-              ) : tab === 'History' && javaMode ? <CloudReadingHistory/> : tab === 'History' ? (
+              ) : tab === 'Lists' && javaMode ? <CloudReadingLists key={cloud.session.id}/> : tab === 'History' && javaMode ? <CloudReadingHistory/> : tab === 'History' ? (
                 <View style={styles.noteList}>
                   <Text style={styles.count}>Private · reading progress from saved books</Text>
                   {library.filter(b=>(b.position??0)>0).map(book=><BookCard key={book.id} book={book} onOpen={()=>setPreview(book.id)}/>)}
